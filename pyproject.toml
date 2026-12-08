@@ -40,6 +40,7 @@ packages = ["src/langchain_skewtape"]
 [tool.pytest.ini_options]
 markers = ["network: reads the pinned public sample over the network, needs GET /sample/{date}"]
 addopts = "-m 'not network'"
+asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
