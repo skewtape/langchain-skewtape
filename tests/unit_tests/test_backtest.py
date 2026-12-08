@@ -1,5 +1,6 @@
 """Made with skewtape (https://skewtape.com). The closed forms below are worked by hand."""
 
+import math
 from datetime import UTC, datetime
 
 import pytest
@@ -63,3 +64,14 @@ def test_a_market_past_its_close_keeps_no_carried_price(tmp_path):
     folder = build_sample(tmp_path / "closing", close_at=datetime(2026, 1, 1, 5, tzinfo=UTC))
     # Hours 3 and 4 are before the close and carried; hour 5 on is past it: five hours for each of two links.
     assert run_backtest(load_sample(folder)).link_hours == 10
+
+
+def test_a_fee_row_that_starts_late_leaves_the_after_fee_figures_empty(tmp_path):
+    # Polymarket's row starts at hour 1: hour 0 has no fee, so the link's after-fee figure is empty, not the
+    # median of the hours that have one.
+    folder = build_sample(tmp_path / "late", fee_from=datetime(2026, 1, 1, 1, tzinfo=UTC))
+    result = run_backtest(load_sample(folder))
+    by_link = result.by_link.set_index("event_id")
+    assert by_link.loc["E1", "fee_unknown"] == "polymarket"
+    assert math.isnan(by_link.loc["E1", "median_gap_after_fees"])
+    assert result.links_every_fee_known == 0

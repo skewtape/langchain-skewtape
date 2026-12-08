@@ -48,13 +48,14 @@ def _hours(first: int, last: int) -> list[datetime]:
     return [datetime(2026, 1, 1, h, tzinfo=UTC) for h in range(first, last + 1)]
 
 
-def build_sample(folder: Path, close_at: datetime | None = None) -> Path:
+def build_sample(folder: Path, close_at: datetime | None = None, fee_from: datetime | None = None) -> Path:
     """Write the sample's files into folder and return it.
 
     Event E1 (resolves alike): Kalshi K1 (Yes 0.40, its No one dollar less) against Polymarket P1 (Yes 0.45,
     No 0.55), traded in hours 0 to 2, then carried for 6 hours. Event E2 is the same prices but does not
     resolve alike. Event E3 resolves alike, but its Polymarket market's fee category has no fee row. With
-    close_at, every market closes then, and carries no price past it.
+    close_at, every market closes then, and carries no price past it. With fee_from, the Polymarket fee
+    row starts then, so the hours before it have no fee.
     """
     folder.mkdir(parents=True, exist_ok=True)
     events = [
@@ -146,7 +147,7 @@ def build_sample(folder: Path, close_at: datetime | None = None) -> Path:
                 {
                     "venue": "polymarket",
                     "category": "sports",
-                    "effective_from": START,
+                    "effective_from": fee_from or START,
                     "effective_to": None,
                     "formula": "quadratic",
                     "taker_params": quadratic(50_000),
