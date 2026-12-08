@@ -98,12 +98,16 @@ def test_a_folder_that_is_not_the_zips_own_is_not_reused(tmp_path):
 
 
 def test_a_kept_zip_that_changed_is_not_trusted(tmp_path):
+    # The kept zip has the same listing as the folder but is not the zip that was checked: an entry was
+    # added that the listing does not name. Only its sha256 tells.
     calls: list = []
     data, sha, _folder = fetched(tmp_path, calls)
-    (tmp_path / "skewtape-sample-2026-01-02.zip").write_bytes(make_zip({"manifest.json": b'{"other": 1}'}))
-    again = fetch_sample("2026-01-02", sha, tmp_path, opener_of(data, calls))
-    assert (again / "manifest.json").read_bytes() == b"{}"
+    with zipfile.ZipFile(tmp_path / "skewtape-sample-2026-01-02.zip", "a") as z:
+        z.writestr("skewtape-sample-2026-01-02/extra.txt", b"x")
+    assert hashlib.sha256((tmp_path / "skewtape-sample-2026-01-02.zip").read_bytes()).hexdigest() != sha
+    fetch_sample("2026-01-02", sha, tmp_path, opener_of(data, calls))
     assert len(calls) == 2
+    assert hashlib.sha256((tmp_path / "skewtape-sample-2026-01-02.zip").read_bytes()).hexdigest() == sha
 
 
 def test_a_folder_with_no_kept_zip_is_not_trusted(tmp_path):
