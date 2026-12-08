@@ -75,3 +75,29 @@ def test_a_fee_row_that_starts_late_leaves_the_after_fee_figures_empty(tmp_path)
     assert by_link.loc["E1", "fee_unknown"] == "polymarket"
     assert math.isnan(by_link.loc["E1", "median_gap_after_fees"])
     assert result.links_every_fee_known == 0
+
+
+# A "*" fee row (Polymarket, 3%) prices the markets whose category has no row of its own, and no others.
+STAR_GAP_AFTER = 1 - (0.95 + 0.07 * 0.40 * 0.60 + 0.03 * 0.55 * 0.45)
+
+
+def test_a_star_fee_row_prices_only_the_markets_without_a_row_of_their_own(tmp_path):
+    folder = build_sample(tmp_path / "star", star_fee=True)
+    by_link = run_backtest(load_sample(folder)).by_link.set_index("event_id")
+    # E1 keeps its own "sports" row; E3's "unlisted" category falls to the "*" row.
+    assert by_link.loc["E1", "median_gap_after_fees"] == pytest.approx(GAP_AFTER)
+    assert by_link.loc["E3", "fee_unknown"] == ""
+    assert by_link.loc["E3", "median_gap_after_fees"] == pytest.approx(STAR_GAP_AFTER)
+
+
+def test_a_withheld_venue_keeps_its_fees_unknown_even_with_a_star_row(tmp_path):
+    # The manifest masks Polymarket's fee_category, so its hours cannot be matched to a row: the "*" row must
+    # not stand in for them, or every hour would carry a fee the sample never showed.
+    folder = build_sample(tmp_path / "withheld", star_fee=True, withhold="polymarket")
+    result = run_backtest(load_sample(folder))
+    by_link = result.by_link.set_index("event_id")
+    assert by_link.loc["E1", "fee_unknown"] == "polymarket"
+    assert by_link.loc["E3", "fee_unknown"] == "polymarket"
+    assert math.isnan(by_link.loc["E1", "median_gap_after_fees"])
+    assert result.links_every_fee_known == 0
+    assert result.links_fee_unknown == 2
