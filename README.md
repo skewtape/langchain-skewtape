@@ -46,7 +46,7 @@ The tool is a plain LangChain tool, so it goes where any tool goes. The agent ne
 from langchain.agents import create_agent
 from langchain_skewtape import SkewtapeBacktestTool
 
-agent = create_agent(model="claude-sonnet-5-5", tools=[SkewtapeBacktestTool()])
+agent = create_agent(model="anthropic:claude-sonnet-5-5", tools=[SkewtapeBacktestTool()])
 result = agent.invoke(
     {"messages": [{"role": "user", "content": "How far do two venues stray from one dollar on this sample?"}]}
 )
