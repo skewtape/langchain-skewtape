@@ -87,4 +87,4 @@ The network test needs `GET /sample/{date}`. Until that route is live it is skip
 
 ## About
 
-[skewtape](https://skewtape.com) is one API, one MCP server and one schema across the prediction-market venues. This example is not endorsed by LangChain.
+[skewtape](https://skewtape.com) is one API, one MCP server and one schema across the prediction-market venues. This package uses its [Python SDK](https://pypi.org/project/skewtape/) (`skewtape`, installed with it) for the download and the checksums, and keeps the backtest and the LangChain glue. A release is a tag: see [RELEASING.md](RELEASING.md). This example is not endorsed by LangChain.
