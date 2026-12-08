@@ -278,10 +278,12 @@ def _prices(members: pd.DataFrame, hourly: pd.DataFrame) -> pd.DataFrame:
 def _links(prices: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     """Every two members of one event on different venues, hour by hour, with the gap from one dollar."""
     links = prices.merge(prices, on=["event_id", "ts"], suffixes=("_i", "_j"))
-    links = links[
-        (links["venue_i"] != links["venue_j"])
-        & ((links["venue_i"] + links["market_id_i"]) < (links["venue_j"] + links["market_id_j"]))
-    ].copy()
+    # One link for each two members: the one whose (venue, market_id) sorts first is i. The two are compared
+    # one at a time, never joined into one string, which two different members can share.
+    first = (links["venue_i"] < links["venue_j"]) | (
+        (links["venue_i"] == links["venue_j"]) & (links["market_id_i"] < links["market_id_j"])
+    )
+    links = links[(links["venue_i"] != links["venue_j"]) & first].copy()
     s_ij = links["yes_i"] + links["no_j"]
     s_ji = links["yes_j"] + links["no_i"]
     links["gap"] = 1 - np.minimum(s_ij, s_ji)

@@ -3,10 +3,11 @@
 import math
 from datetime import UTC, datetime
 
+import pandas as pd
 import pytest
 from fixture import build_sample
 
-from langchain_skewtape.backtest import format_report, load_sample, run_backtest
+from langchain_skewtape.backtest import _links, format_report, load_sample, run_backtest
 
 # E1: Kalshi Yes 0.40 (its No 0.60), Polymarket Yes 0.45 and No 0.55.
 #   Yes on Kalshi plus No on Polymarket: 0.95 (the cheaper): gap 0.05.
@@ -113,3 +114,17 @@ def test_an_event_with_a_null_resolution_equal_does_not_resolve_alike(tmp_path):
     assert result.links == 2
     assert result.link_hours == 18
     assert "E4" not in result.by_link["event_id"].to_list()
+
+
+def test_two_members_whose_joined_names_are_equal_still_make_a_link():
+    # Venue "a" with market "bc" and venue "ab" with market "c" both join to "abc": compared as one string
+    # neither sorts before the other and the link is lost. They are compared as (venue, market_id).
+    ts = pd.Timestamp("2026-01-01", tz="UTC")
+    row = {"event_id": "E", "ts": ts, "yes": 0.4, "no": 0.6, "fee_yes": 0.0, "fee_no": 0.0, "traded": True}
+    prices = pd.DataFrame(
+        [{**row, "venue": "a", "market_id": "bc"}, {**row, "venue": "ab", "market_id": "c"}]
+    )
+    events = pd.DataFrame({"event_id": ["E"], "resolution_equal": [True]})
+    links = _links(prices, events)
+    assert len(links) == 1
+    assert (links["venue_i"].iloc[0], links["venue_j"].iloc[0]) == ("a", "ab")
