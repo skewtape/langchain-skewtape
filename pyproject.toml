@@ -1,0 +1,58 @@
+# skewtape (https://skewtape.com): prediction-market data for builders.
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "langchain-skewtape"
+version = "0.1.0"
+description = "A LangChain tool that backtests across venues on a dated skewtape sample"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    # Tested on langchain-core 1.9.2, on pandas 2.3.3 and 3.1.2, on pyarrow 22.0.0 and 26.0.1.
+    "langchain-core>=1.9.2,<2",
+    "pandas>=2.3.3,<4",
+    "pyarrow>=22,<27",
+]
+keywords = ["langchain", "skewtape", "prediction markets", "backtest"]
+
+[project.urls]
+Homepage = "https://skewtape.com"
+
+[dependency-groups]
+# The versions the registry served on 8 Dec 2026, the ones the tests ran on.
+test = [
+    "pytest==9.2.0",
+    "langchain-tests==1.2.0",
+]
+lint = [
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "pandas-stubs==3.1.2.261202",
+]
+notebook = ["jupyter==1.1.1"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/langchain_skewtape"]
+
+[tool.pytest.ini_options]
+markers = ["network: reads the pinned public sample over the network, needs GET /sample/{date}"]
+addopts = "-m 'not network'"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+
+# backtest.py is pandas code: the pandas stubs type a DataFrame's .loc, .itertuples and cell reads as wide
+# unions, which mypy cannot narrow. Its behaviour is held by the tests, on the real sample and a made-up one.
+[[tool.mypy.overrides]]
+module = "langchain_skewtape.backtest"
+disable_error_code = ["union-attr", "index", "arg-type"]
