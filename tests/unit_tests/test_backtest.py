@@ -101,3 +101,15 @@ def test_a_withheld_venue_keeps_its_fees_unknown_even_with_a_star_row(tmp_path):
     assert math.isnan(by_link.loc["E1", "median_gap_after_fees"])
     assert result.links_every_fee_known == 0
     assert result.links_fee_unknown == 2
+
+
+def test_an_event_with_a_null_resolution_equal_does_not_resolve_alike(tmp_path):
+    # E4 has E1's prices and a null resolution_equal: it is read, but it is not counted as resolving alike
+    # and its link is left out. A null must not read as True.
+    folder = build_sample(tmp_path / "null", null_event=True)
+    result = run_backtest(load_sample(folder))
+    assert result.events == 4
+    assert result.resolving_alike == 2
+    assert result.links == 2
+    assert result.link_hours == 18
+    assert "E4" not in result.by_link["event_id"].to_list()

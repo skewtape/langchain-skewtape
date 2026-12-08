@@ -289,7 +289,10 @@ def _links(prices: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     links["gap_after_fees"] = 1 - np.minimum(
         s_ij + links["fee_yes_i"] + links["fee_no_j"], s_ji + links["fee_yes_j"] + links["fee_no_i"]
     )
-    links["resolution_equal"] = links["event_id"].map(events.set_index("event_id")["resolution_equal"])
+    # An event whose resolution_equal is null does not resolve alike: only a True counts.
+    links["resolution_equal"] = (
+        links["event_id"].map(events.set_index("event_id")["resolution_equal"]).eq(True)
+    )
     # A link hour is traded when both members traded in it; otherwise a price on one side or both is carried.
     links["traded"] = links["traded_i"].astype(bool) & links["traded_j"].astype(bool)
     return links
@@ -333,14 +336,14 @@ def run_backtest(sample: dict, carry_hours: int = DEFAULT_CARRY_HOURS) -> Backte
         by_link = links.groupby(link_keys).apply(_summarise, include_groups=False).reset_index()
     else:
         by_link = pd.DataFrame(columns=link_keys + LINK_COLUMNS[1:])
-    same = by_link[by_link["resolution_equal"].astype(bool)]
+    same = by_link[by_link["resolution_equal"].eq(True)]
     known = same[same["fee_unknown"] == ""]
     return BacktestResult(
         date=manifest["date"],
         period_from=manifest["period"]["from"][:10],
         period_to=manifest["period"]["to"][:10],
         events=len(events),
-        resolving_alike=int(events["resolution_equal"].sum()),
+        resolving_alike=int(events["resolution_equal"].eq(True).sum()),
         links=len(same),
         link_hours=int(same["hours"].sum()),
         carried_link_hours=int(same["carried_hours"].sum()),
