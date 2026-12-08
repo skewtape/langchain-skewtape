@@ -18,7 +18,7 @@ GitHub creates the `pypi` environment on its first use. Protection rules on it (
 
 ## A release
 
-1. Set `version` in `pyproject.toml` and merge it by pull request.
+1. Set `version` in `pyproject.toml`, run `uv lock` (the lock holds the package's own version, and the release's tests run `uv run --locked`; CI's `lock` job fails on a stale one), and merge both by pull request.
 2. Tag the merge commit and push the tag:
 
 ```bash

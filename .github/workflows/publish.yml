@@ -52,8 +52,9 @@ jobs:
             exit 1
           fi
 
+      # uv.lock is committed: the release tests the versions CI tested, not the ones PyPI serves at tag time.
       - name: Tests
-        run: uv run --python 3.11 --group test pytest -q
+        run: uv run --locked --python 3.11 --group test pytest -q
 
       - name: Build the wheel and the sdist
         run: uv build --out-dir dist

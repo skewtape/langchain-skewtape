@@ -67,3 +67,15 @@ def test_releasing_md_holds_the_publisher_form():
     text = (ROOT / "RELEASING.md").read_text()
     for field in ("`langchain-skewtape`", "`skewtape`", "`publish.yml`", "`pypi`"):
         assert field in text
+
+
+def test_the_release_tests_the_locked_versions():
+    assert "uv run --locked" in jobs_of(PUBLISH)["build"]
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    packages = {p["name"]: p for p in lock["package"]}
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert packages["langchain-skewtape"]["version"] == project["version"], (
+        "run uv lock after a version change"
+    )
+    assert tuple(int(n) for n in packages["skewtape"]["version"].split(".")) >= (0, 1, 13)
+    assert "uv lock --check" in (ROOT / ".github" / "workflows" / "ci.yml").read_text()
