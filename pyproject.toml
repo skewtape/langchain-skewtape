@@ -15,11 +15,17 @@ dependencies = [
     "langchain-core>=1.9.2,<2",
     "pandas>=2.3.3,<4",
     "pyarrow>=22,<27",
+    # skewtape's own SDK: the download that checks a sha256 (download_file) and the check of a folder against
+    # its CHECKSUMS.sha256 (verify_checksums). Tested on 0.1.13.
+    "skewtape>=0.1.13,<0.2",
+    "httpx>=0.27,<1",
 ]
 keywords = ["langchain", "skewtape", "prediction markets", "backtest"]
 
 [project.urls]
 Homepage = "https://skewtape.com"
+Source = "https://github.com/skewtape/langchain-skewtape"
+Issues = "https://github.com/skewtape/langchain-skewtape/issues"
 
 [dependency-groups]
 # The versions the registry served on 8 Dec 2026, the ones the tests ran on.
