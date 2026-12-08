@@ -1,0 +1,120 @@
+"""Fetch and check one dated skewtape sample.
+
+Made with skewtape (https://skewtape.com): prediction-market data for builders.
+
+A sample is one zip of Parquet files, free, with no key and no account. Each is
+named after its date and is not kept for ever, so this module pins one date and
+the sha256 of its zip: the bytes it reads are the bytes this code was written
+against. The newest sample is only asked for to say what is newest.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+PINNED_DATE = "2026-12-07"
+PINNED_SHA256 = "e495bcf95f226dfdaec974f2f17188a60bbd9cd7faff1d03763f7e309eaf3a24"
+
+SAMPLE_URL = "https://api.skewtape.com/sample/{date}"
+LATEST_URL = "https://api.skewtape.com/sample/latest"
+
+_DATE = re.compile(r"/sample/(\d{4}-\d{2}-\d{2})/")
+_USER_AGENT = "langchain-skewtape (https://skewtape.com)"
+
+
+class SampleError(Exception):
+    """The sample could not be fetched, or is not the one this code was written against."""
+
+
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_checksums(folder: Path) -> int:
+    """Check every file of an unzipped sample against its CHECKSUMS.sha256; returns how many matched."""
+    listing = (folder / "CHECKSUMS.sha256").read_text().splitlines()
+    checked = 0
+    for line in listing:
+        if not line.strip():
+            continue
+        expected, _, name = line.partition("  ")
+        name = name.strip().lstrip("*")
+        if sha256_of(folder / name) != expected:
+            raise SampleError(f"{name} does not match CHECKSUMS.sha256")
+        checked += 1
+    if not checked:
+        raise SampleError("CHECKSUMS.sha256 lists no file")
+    return checked
+
+
+def _safe_extract(archive: zipfile.ZipFile, dest: Path) -> None:
+    root = dest.resolve()
+    for name in archive.namelist():
+        if not (root / name).resolve().is_relative_to(root):
+            raise SampleError(f"{name} would leave the folder it is unzipped into")
+    archive.extractall(dest)
+
+
+def default_cache() -> Path:
+    return Path(tempfile.gettempdir()) / "langchain-skewtape"
+
+
+def fetch_sample(
+    date: str = PINNED_DATE,
+    sha256: str | None = PINNED_SHA256,
+    cache: Path | None = None,
+    opener=urllib.request.urlopen,
+) -> Path:
+    """Download the sample of a date (once: a folder already there is checked and reused), check its zip
+    against sha256 and its files against CHECKSUMS.sha256, and return the folder holding the Parquet files."""
+    cache = cache or default_cache()
+    folder = cache / f"skewtape-sample-{date}"
+    if not (folder / "CHECKSUMS.sha256").exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        archive = cache / f"skewtape-sample-{date}.zip"
+        request = urllib.request.Request(SAMPLE_URL.format(date=date), headers={"User-Agent": _USER_AGENT})
+        try:
+            with opener(request, timeout=60) as response, archive.open("wb") as out:
+                while chunk := response.read(1 << 20):
+                    out.write(chunk)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                raise SampleError(f"no sample for {date}: samples are not kept for ever") from e
+            raise SampleError(f"the sample of {date} could not be fetched: HTTP {e.code}") from e
+        if sha256 is not None and sha256_of(archive) != sha256:
+            archive.unlink()
+            raise SampleError(
+                f"the zip of {date} is not the one this code was written against (sha256 differs)"
+            )
+        with zipfile.ZipFile(archive) as z:
+            _safe_extract(z, cache)
+    verify_checksums(folder)
+    return folder
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def newest_sample_date(timeout: float = 20.0) -> str | None:
+    """The date of the newest sample, read from where /sample/latest redirects to, without downloading it."""
+    request = urllib.request.Request(LATEST_URL, headers={"User-Agent": _USER_AGENT})
+    try:
+        urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        match = _DATE.search(e.headers.get("Location", ""))
+        return match.group(1) if match else None
+    except OSError:
+        return None
+    return None

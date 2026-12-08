@@ -1,0 +1,65 @@
+"""Made with skewtape (https://skewtape.com). The closed forms below are worked by hand."""
+
+from datetime import UTC, datetime
+
+import pytest
+from fixture import build_sample
+
+from langchain_skewtape.backtest import format_report, load_sample, run_backtest
+
+# E1: Kalshi Yes 0.40 (its No 0.60), Polymarket Yes 0.45 and No 0.55.
+#   Yes on Kalshi plus No on Polymarket: 0.95 (the cheaper): gap 0.05.
+#   Fees: Kalshi 0.07 x 0.40 x 0.60 = 0.0168; Polymarket 0.05 x 0.55 x 0.45 = 0.012375.
+#   After fees: 0.95 + 0.0168 + 0.012375 = 0.979175 (the other combination costs 1.079175): gap 0.020825.
+GAP = 0.05
+GAP_AFTER = 1 - (0.95 + 0.07 * 0.40 * 0.60 + 0.05 * 0.55 * 0.45)
+
+
+def test_counts_and_gaps(sample_dir):
+    result = run_backtest(load_sample(sample_dir))
+    assert (result.date, result.period_from, result.period_to) == ("2026-01-02", "2026-01-01", "2026-01-02")
+    assert result.events == 3
+    assert result.resolving_alike == 2
+    # Three traded hours, then six carried: nine link hours for each of E1 and E3.
+    assert result.links == 2
+    assert result.link_hours == 18
+    assert result.carried_link_hours == 12
+    # E3's Polymarket category has no fee row: its after-fee figures are left empty, never zero.
+    assert result.links_every_fee_known == 1
+    assert result.links_fee_unknown == 1
+    assert result.median_gap == pytest.approx(GAP)
+    assert result.median_gap_after_fees == pytest.approx(GAP_AFTER)
+
+
+def test_by_link_names_the_unknown_fee(sample_dir):
+    by_link = run_backtest(load_sample(sample_dir)).by_link.set_index("event_id")
+    assert by_link.loc["E1", "venues"] == "kalshi / polymarket"
+    assert by_link.loc["E1", "hours"] == 9
+    assert by_link.loc["E1", "carried_hours"] == 6
+    assert by_link.loc["E1", "fee_unknown"] == ""
+    assert by_link.loc["E3", "fee_unknown"] == "polymarket"
+    assert by_link.loc["E3", "median_gap"] == pytest.approx(GAP)
+    assert by_link.loc["E3", "median_gap_after_fees"] != by_link.loc["E3", "median_gap_after_fees"]  # NaN
+    assert "E2" not in by_link.index  # does not resolve alike
+
+
+def test_no_carry_counts_traded_hours_only(sample_dir):
+    result = run_backtest(load_sample(sample_dir), carry_hours=0)
+    assert result.link_hours == 6
+    assert result.carried_link_hours == 0
+
+
+def test_report_lines(sample_dir):
+    lines = format_report(run_backtest(load_sample(sample_dir))).splitlines()
+    assert lines == [
+        "skewtape sample 2026-01-02 (static, dated): 2026-01-01 to 2026-01-02",
+        "matched events read: 3; resolving alike: 2",
+        "links resolving alike with common hours: 2; hours: 18 (12 with a carried price)",
+        "across 1 links with every fee known: median gap 0.0500 before fees, 0.0208 after (1 links with a fee unknown, left out)",
+    ]
+
+
+def test_a_market_past_its_close_keeps_no_carried_price(tmp_path):
+    folder = build_sample(tmp_path / "closing", close_at=datetime(2026, 1, 1, 5, tzinfo=UTC))
+    # Hours 3 and 4 are before the close and carried; hour 5 on is past it: five hours for each of two links.
+    assert run_backtest(load_sample(folder)).link_hours == 10
