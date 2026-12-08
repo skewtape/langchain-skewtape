@@ -2,9 +2,11 @@
 
 Prediction-market data for builders. A [LangChain](https://docs.langchain.com) tool, made with [skewtape](https://skewtape.com), that backtests across venues on a free, dated sample.
 
-When two venues list the same event and their markets resolve alike, a Yes on one venue and a No on the other pay one dollar together. The tool measures how far those two prices stray from one dollar, hour by hour, before and after each venue's taker fee.
+When two venues list the same event and their markets resolve alike, a Yes on one and a No on the other pay one dollar together. The tool measures how far those two prices stray from one dollar, hour by hour, before and after each venue's taker fee.
 
-It reads one static sample of one past week. No key, no account, no live prices.
+On the sample of 7 Dec 2026: 61 links across venues, 844 hours, and a median gap of 1.00¢ before fees and 0.75¢ after.
+
+It reads one static, dated sample of one past week. No key, no account, no live prices.
 
 ```text
 skewtape sample 2026-12-07 (static, dated): 2026-11-30 to 2026-12-07
@@ -66,9 +68,9 @@ It is notebook 01 of the skewtape sample, as a function. The code is `src/langch
 
 ## Limits
 
-- **One week.** The sample covers seven days of about 260 matched events. Do not read a rule of the market from it.
+- **One week.** The sample covers seven days and about 260 matched events. That is too short to draw a rule about the market from.
 - **Hourly candles.** Orders and depth are not in the sample, so the gap is a measure of closing prices, not of what a fill would have paid.
-- **Fees from the schedule.** Not from each fill. A venue rounds an order's fee.
+- **Fees from the schedule,** not from each fill. A venue rounds each order's fee, so a real fill can differ by a fraction of a cent.
 - **The date is pinned.** The code pins the sample of 2026-12-07 and its sha256. Samples are not kept for ever: when this one is gone, `fetch_sample` says so, and `newest_sample_date()` tells you the newest. Pass a date and its sha256 to use another.
 - **Rate limits.** The sample needs none: one download from `api.skewtape.com/sample/{date}`. Live data is a different product and needs a key and a plan, see [skewtape.com](https://skewtape.com). Nothing here uses it.
 - **Licence of the data.** The code is MIT. The sample keeps its own licence: personal and research use. It ships in the zip as `LICENSE.md`, with `ATTRIBUTION.md`.
