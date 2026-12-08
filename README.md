@@ -26,7 +26,7 @@ python -c "from langchain_skewtape import SkewtapeBacktestTool; print(SkewtapeBa
 
 The first call downloads the sample (8 MB) once, checks its sha256 and each file's checksum, and reads it. The second call reads the saved copy, kept in `~/.cache/langchain-skewtape` (under `$XDG_CACHE_HOME` when that is set), after checking that it is still the one its zip held.
 
-**The download goes through `GET /sample/{date}` on `api.skewtape.com`, which skewtape is adding.** Until it answers, point the tool at a sample you unzip yourself. Download the newest sample, which needs no key, and unzip it:
+To read a sample you unzipped yourself, of any date, download it and point the tool at the folder. This one is the newest sample, which needs no key:
 
 ```bash
 curl -L -o sample.zip https://api.skewtape.com/sample/latest
@@ -71,7 +71,7 @@ It is notebook 01 of the skewtape sample, as a function. The code is `src/langch
 - **One week.** The sample covers seven days and about 260 matched events. That is too short to draw a rule about the market from.
 - **Hourly candles.** Orders and depth are not in the sample, so the gap is a measure of closing prices, not of what a fill would have paid.
 - **Fees from the schedule,** not from each fill. A venue rounds each order's fee, so a real fill can differ by a fraction of a cent.
-- **The date is pinned.** The code pins the sample of 2026-12-07 and its sha256. Samples are not kept for ever: when this one is gone, `fetch_sample` says so, and `newest_sample_date()` tells you the newest. Pass a date and its sha256 to use another.
+- **The date is pinned.** The code pins the sample of 2026-12-07 and its sha256, and that sample is kept for good. Other dates stay unless withdrawn: when one is gone, `fetch_sample` says so, and `newest_sample_date()` tells you the newest. Pass a date and its sha256 to use another.
 - **Rate limits.** The sample needs none: one download from `api.skewtape.com/sample/{date}`. Live data is a different product and needs a key and a plan, see [skewtape.com](https://skewtape.com). Nothing here uses it.
 - **Licence of the data.** The code is MIT. The sample keeps its own licence: personal and research use. It ships in the zip as `LICENSE.md`, with `ATTRIBUTION.md`.
 
@@ -83,7 +83,7 @@ pytest                 # unit tests, no network
 pytest -m network      # reads the pinned sample over the network
 ```
 
-The network test needs `GET /sample/{date}`. Until that route is live it is skipped, with that reason. It is not faked.
+The network tests read the pinned sample once (8 MB) from `api.skewtape.com/sample/{date}`, and need no key. CI runs them on every push to main and every pull request.
 
 ## About
 

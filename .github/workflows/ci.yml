@@ -3,6 +3,7 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -36,6 +37,11 @@ jobs:
 
       - name: Unit tests
         run: python -m pytest
+
+      # Reads the pinned sample from the live route: one download of 8 MB, in one cell of the matrix.
+      - name: Network tests
+        if: matrix.python-version == '3.13'
+        run: python -m pytest -m network
 
       - name: Lint
         run: ruff check .
