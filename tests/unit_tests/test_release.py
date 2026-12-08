@@ -39,7 +39,7 @@ def test_the_publish_job_runs_none_of_the_packages_code():
     assert "run:" not in publish
     assert "checkout" not in publish
     assert "pypa/gh-action-pypi-publish@" in publish
-    assert "name: pypi" in publish
+    assert "environment:\n      name: pypi\n" in publish, "the environment, not a step that says pypi"
     assert "needs: [build]" in publish
 
 
