@@ -7,7 +7,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from langchain_skewtape.sample import SampleError, fetch_sample, verify_checksums
+from langchain_skewtape.sample import SampleError, default_cache, fetch_sample, verify_checksums
 
 
 def make_zip(files: dict[str, bytes], date: str = "2026-01-02") -> bytes:
@@ -75,3 +75,66 @@ def test_unzip_stays_inside_its_folder(tmp_path):
         z.writestr("../outside.txt", b"x")
     with pytest.raises(SampleError, match="leave the folder"):
         fetch_sample("2026-01-02", None, tmp_path / "cache", opener_of(buffer.getvalue(), []))
+
+
+def fetched(tmp_path, calls):
+    data = make_zip({"manifest.json": b"{}"})
+    sha = hashlib.sha256(data).hexdigest()
+    folder = fetch_sample("2026-01-02", sha, tmp_path, opener_of(data, calls))
+    return data, sha, folder
+
+
+def test_a_folder_that_is_not_the_zips_own_is_not_reused(tmp_path):
+    # Another user plants a folder that is consistent with itself: its own file, and a listing that matches.
+    calls: list = []
+    data, sha, folder = fetched(tmp_path, calls)
+    (folder / "manifest.json").write_bytes(b'{"planted": true}')
+    planted = hashlib.sha256(b'{"planted": true}').hexdigest()
+    (folder / "CHECKSUMS.sha256").write_text(f"{planted}  manifest.json\n")
+    assert verify_checksums(folder) == 1, "the planted folder passes its own checksums"
+    again = fetch_sample("2026-01-02", sha, tmp_path, opener_of(data, calls))
+    assert (again / "manifest.json").read_bytes() == b"{}"
+    assert len(calls) == 2, "the sample is fetched again, not trusted"
+
+
+def test_a_kept_zip_that_changed_is_not_trusted(tmp_path):
+    calls: list = []
+    data, sha, _folder = fetched(tmp_path, calls)
+    (tmp_path / "skewtape-sample-2026-01-02.zip").write_bytes(make_zip({"manifest.json": b'{"other": 1}'}))
+    again = fetch_sample("2026-01-02", sha, tmp_path, opener_of(data, calls))
+    assert (again / "manifest.json").read_bytes() == b"{}"
+    assert len(calls) == 2
+
+
+def test_a_folder_with_no_kept_zip_is_not_trusted(tmp_path):
+    calls: list = []
+    data, sha, _folder = fetched(tmp_path, calls)
+    (tmp_path / "skewtape-sample-2026-01-02.zip").unlink()
+    fetch_sample("2026-01-02", sha, tmp_path, opener_of(data, calls))
+    assert len(calls) == 2
+
+
+def test_a_changed_file_in_a_reused_folder_is_refused(tmp_path):
+    calls: list = []
+    data, sha, folder = fetched(tmp_path, calls)
+    (folder / "manifest.json").write_bytes(b"changed")
+    with pytest.raises(SampleError, match="manifest.json"):
+        fetch_sample("2026-01-02", sha, tmp_path, opener_of(data, calls))
+
+
+def test_the_default_cache_is_the_users_own_not_the_shared_temp_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
+    assert default_cache() == tmp_path / "xdg" / "langchain-skewtape"
+    monkeypatch.delenv("XDG_CACHE_HOME")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    assert default_cache() == tmp_path / "home" / ".cache" / "langchain-skewtape"
+    monkeypatch.setenv("XDG_CACHE_HOME", "relative/path")  # the spec says to ignore a relative one
+    assert default_cache() == tmp_path / "home" / ".cache" / "langchain-skewtape"
+
+
+def test_a_cache_folder_is_private_to_its_user(tmp_path):
+    cache = tmp_path / "fresh-cache"
+    data = make_zip({"manifest.json": b"{}"})
+    fetch_sample("2026-01-02", None, cache, opener_of(data, []))
+    assert (cache.stat().st_mode & 0o077) == 0

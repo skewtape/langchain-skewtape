@@ -24,7 +24,7 @@ pip install langchain-skewtape
 python -c "from langchain_skewtape import SkewtapeBacktestTool; print(SkewtapeBacktestTool().invoke({}))"
 ```
 
-The first call downloads the sample (8 MB) once, checks its sha256 and each file's checksum, and reads it. The second call reads the saved copy.
+The first call downloads the sample (8 MB) once, checks its sha256 and each file's checksum, and reads it. The second call reads the saved copy, kept in `~/.cache/langchain-skewtape` (under `$XDG_CACHE_HOME` when that is set), after checking that it is still the one its zip held.
 
 **The download goes through `GET /sample/{date}` on `api.skewtape.com`, which skewtape is adding.** Until it answers, point the tool at a sample you unzip yourself. Download the newest sample, which needs no key, and unzip it:
 

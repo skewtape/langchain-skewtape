@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import tempfile
+import shutil
 import urllib.error
 import urllib.request
 import zipfile
@@ -68,7 +68,24 @@ def _safe_extract(archive: zipfile.ZipFile, dest: Path) -> None:
 
 
 def default_cache() -> Path:
-    return Path(tempfile.gettempdir()) / "langchain-skewtape"
+    """A folder of the user's own, $XDG_CACHE_HOME or ~/.cache: never the temp folder every user shares."""
+    base = os.environ.get("XDG_CACHE_HOME", "")
+    root = Path(base) if base and os.path.isabs(base) else Path.home() / ".cache"
+    return root / "langchain-skewtape"
+
+
+def _is_the_zips_own(folder: Path, archive: Path, sha256: str | None) -> bool:
+    """Whether a folder unzipped earlier is the one its zip holds: the zip is still there and still has
+    sha256, and the folder's CHECKSUMS.sha256 is the zip's own copy. Its files are checked against that
+    listing next, so another user's folder, however consistent with itself, is not reused."""
+    try:
+        if not archive.is_file() or (sha256 is not None and sha256_of(archive) != sha256):
+            return False
+        with zipfile.ZipFile(archive) as z:
+            listing = z.read(f"{folder.name}/CHECKSUMS.sha256")
+        return (folder / "CHECKSUMS.sha256").read_bytes() == listing
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return False
 
 
 def fetch_sample(
@@ -77,27 +94,32 @@ def fetch_sample(
     cache: Path | None = None,
     opener=urllib.request.urlopen,
 ) -> Path:
-    """Download the sample of a date (once: a folder already there is checked and reused), check its zip
-    against sha256 and its files against CHECKSUMS.sha256, and return the folder holding the Parquet files."""
+    """Download the sample of a date (once: a folder already there is reused only when it is its kept zip's
+    own), check its zip against sha256 and its files against CHECKSUMS.sha256, and return the folder holding
+    the Parquet files."""
     cache = cache or default_cache()
     folder = cache / f"skewtape-sample-{date}"
-    if not (folder / "CHECKSUMS.sha256").exists():
-        cache.mkdir(parents=True, exist_ok=True)
-        archive = cache / f"skewtape-sample-{date}.zip"
+    archive = cache / f"skewtape-sample-{date}.zip"
+    if not _is_the_zips_own(folder, archive, sha256):
+        cache.mkdir(parents=True, exist_ok=True, mode=0o700)
+        part = archive.with_suffix(".part")
         request = urllib.request.Request(SAMPLE_URL.format(date=date), headers={"User-Agent": _USER_AGENT})
         try:
-            with opener(request, timeout=60) as response, archive.open("wb") as out:
+            with opener(request, timeout=60) as response, part.open("wb") as out:
                 while chunk := response.read(1 << 20):
                     out.write(chunk)
         except urllib.error.HTTPError as e:
+            part.unlink(missing_ok=True)
             if e.code == 404:
                 raise SampleError(f"no sample for {date}: samples are not kept for ever") from e
             raise SampleError(f"the sample of {date} could not be fetched: HTTP {e.code}") from e
-        if sha256 is not None and sha256_of(archive) != sha256:
-            archive.unlink()
+        if sha256 is not None and sha256_of(part) != sha256:
+            part.unlink()
             raise SampleError(
                 f"the zip of {date} is not the one this code was written against (sha256 differs)"
             )
+        part.replace(archive)
+        shutil.rmtree(folder, ignore_errors=True)
         with zipfile.ZipFile(archive) as z:
             _safe_extract(z, cache)
     verify_checksums(folder)
