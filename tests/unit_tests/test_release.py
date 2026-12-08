@@ -46,6 +46,8 @@ def test_the_publish_job_runs_none_of_the_packages_code():
 def test_the_build_job_checks_the_tag_and_holds_no_token():
     build = jobs_of(PUBLISH)["build"]
     assert "GITHUB_REF_TYPE" in build and "GITHUB_REF_NAME" in build
+    assert 'if [ "${got}" != "${want}" ]; then' in build, "the tag is compared with the version"
+    assert 'tomllib.load(open("pyproject.toml", "rb"))' in build
     assert "secrets." not in PUBLISH
     assert "uv build" in build and "pytest" in build
 
