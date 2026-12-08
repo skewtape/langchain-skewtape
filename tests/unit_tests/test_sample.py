@@ -7,7 +7,14 @@ import zipfile
 import httpx
 import pytest
 
-from langchain_skewtape.sample import SampleError, check_folder, default_cache, fetch_sample
+from langchain_skewtape import sample as sample_module
+from langchain_skewtape.sample import (
+    SampleError,
+    check_folder,
+    default_cache,
+    fetch_sample,
+    newest_sample_date,
+)
 
 
 def make_zip(files: dict[str, bytes], date: str = "2026-01-02") -> bytes:
@@ -196,3 +203,27 @@ def test_a_cache_folder_is_private_to_its_user(tmp_path):
     data = make_zip({"manifest.json": b"{}"})
     fetch_sample("2026-01-02", None, cache, serving(data, []))
     assert (cache.stat().st_mode & 0o077) == 0
+
+
+def test_the_newest_date_is_read_from_where_latest_redirects(monkeypatch):
+    seen: dict = {}
+
+    def get(url, **kwargs):
+        seen.update(url=url, **kwargs)
+        return httpx.Response(
+            302,
+            headers={"Location": "https://files.example/sample/2026-12-09/skewtape-sample-2026-12-09.zip"},
+        )
+
+    monkeypatch.setattr(sample_module.httpx, "get", get)
+    assert newest_sample_date() == "2026-12-09"
+    assert seen["url"] == "https://api.skewtape.com/sample/latest"
+    assert seen["follow_redirects"] is False, "the zip itself is not downloaded"
+    monkeypatch.setattr(sample_module.httpx, "get", lambda url, **kw: httpx.Response(200))
+    assert newest_sample_date() is None
+
+    def down(url, **kwargs):
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(sample_module.httpx, "get", down)
+    assert newest_sample_date() is None
