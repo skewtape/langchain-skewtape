@@ -14,10 +14,11 @@ import hashlib
 import os
 import re
 import shutil
-import urllib.error
-import urllib.request
 import zipfile
 from pathlib import Path
+
+import httpx
+from skewtape import ChecksumError, SkewtapeError, download_file, verify_checksums
 
 PINNED_DATE = "2026-12-07"
 PINNED_SHA256 = "e495bcf95f226dfdaec974f2f17188a60bbd9cd7faff1d03763f7e309eaf3a24"
@@ -42,21 +43,20 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def verify_checksums(folder: Path) -> int:
-    """Check every file of an unzipped sample against its CHECKSUMS.sha256; returns how many matched."""
-    listing = (folder / "CHECKSUMS.sha256").read_text().splitlines()
-    checked = 0
-    for line in listing:
-        if not line.strip():
-            continue
-        expected, _, name = line.partition("  ")
-        name = name.strip().lstrip("*")
-        if sha256_of(folder / name) != expected:
-            raise SampleError(f"{name} does not match CHECKSUMS.sha256")
-        checked += 1
+def check_folder(folder: Path) -> int:
+    """Check every file of an unzipped sample against its CHECKSUMS.sha256 with skewtape's own
+    verify_checksums; returns how many it checked. Its errors are this module's SampleError."""
+    try:
+        checked = verify_checksums(folder)
+    except FileNotFoundError as e:
+        raise SampleError(f"{e.filename} is missing") from e
+    except ChecksumError as e:
+        raise SampleError(f"{e.path.name} does not match CHECKSUMS.sha256") from e
+    except SkewtapeError as e:
+        raise SampleError(str(e)) from e
     if not checked:
         raise SampleError("CHECKSUMS.sha256 lists no file")
-    return checked
+    return len(checked)
 
 
 def _safe_extract(archive: zipfile.ZipFile, dest: Path) -> None:
@@ -92,53 +92,50 @@ def fetch_sample(
     date: str = PINNED_DATE,
     sha256: str | None = PINNED_SHA256,
     cache: Path | None = None,
-    opener=urllib.request.urlopen,
+    client: httpx.Client | None = None,
 ) -> Path:
     """Download the sample of a date (once: a folder already there is reused only when it is its kept zip's
     own), check its zip against sha256 and its files against CHECKSUMS.sha256, and return the folder holding
-    the Parquet files."""
+    the Parquet files. The download and both checks are skewtape's own (download_file, verify_checksums)."""
     cache = cache or default_cache()
     folder = cache / f"skewtape-sample-{date}"
     archive = cache / f"skewtape-sample-{date}.zip"
     if not _is_the_zips_own(folder, archive, sha256):
         cache.mkdir(parents=True, exist_ok=True, mode=0o700)
-        part = archive.with_suffix(".part")
-        request = urllib.request.Request(SAMPLE_URL.format(date=date), headers={"User-Agent": _USER_AGENT})
+        own = client is None
+        client = client or httpx.Client(
+            headers={"User-Agent": _USER_AGENT}, follow_redirects=True, timeout=httpx.Timeout(60.0)
+        )
         try:
-            with opener(request, timeout=60) as response, part.open("wb") as out:
-                while chunk := response.read(1 << 20):
-                    out.write(chunk)
-        except urllib.error.HTTPError as e:
-            part.unlink(missing_ok=True)
-            if e.code == 404:
-                raise SampleError(f"no sample for {date}: samples are not kept for ever") from e
-            raise SampleError(f"the sample of {date} could not be fetched: HTTP {e.code}") from e
-        if sha256 is not None and sha256_of(part) != sha256:
-            part.unlink()
+            # A kept zip that already has sha256 is not downloaded again; a wrong download is deleted.
+            download_file(SAMPLE_URL.format(date=date), archive, sha256=sha256, client=client)
+        except ChecksumError as e:
             raise SampleError(
                 f"the zip of {date} is not the one this code was written against (sha256 differs)"
-            )
-        part.replace(archive)
+            ) from e
+        except SkewtapeError as e:
+            if e.status == 404:
+                raise SampleError(f"no sample for {date}: samples are not kept for ever") from e
+            raise SampleError(f"the sample of {date} could not be fetched: HTTP {e.status}") from e
+        except httpx.HTTPError as e:
+            raise SampleError(f"the sample of {date} could not be fetched: {e}") from e
+        finally:
+            if own:
+                client.close()
         shutil.rmtree(folder, ignore_errors=True)
         with zipfile.ZipFile(archive) as z:
             _safe_extract(z, cache)
-    verify_checksums(folder)
+    check_folder(folder)
     return folder
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
 
 
 def newest_sample_date(timeout: float = 20.0) -> str | None:
     """The date of the newest sample, read from where /sample/latest redirects to, without downloading it."""
-    request = urllib.request.Request(LATEST_URL, headers={"User-Agent": _USER_AGENT})
     try:
-        urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout)
-    except urllib.error.HTTPError as e:
-        match = _DATE.search(e.headers.get("Location", ""))
-        return match.group(1) if match else None
-    except OSError:
+        response = httpx.get(
+            LATEST_URL, headers={"User-Agent": _USER_AGENT}, follow_redirects=False, timeout=timeout
+        )
+    except httpx.HTTPError:
         return None
-    return None
+    match = _DATE.search(response.headers.get("location", ""))
+    return match.group(1) if match else None
