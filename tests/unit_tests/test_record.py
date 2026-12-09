@@ -43,13 +43,53 @@ def test_the_block_is_dated_and_holds_each_call():
     assert answers["skewtape_watch_feed"]["kinds"] == ["trade", "trade"]
 
 
-def test_only_ids_are_kept_from_a_row_that_is_not_kalshi():
+def test_a_market_row_that_is_not_kalshi_loses_its_text():
     block, calls = recorded(FakeApi())
     markets = {name: answer for name, _, answer in calls}["skewtape_search_markets"]
     by_venue = {m["venue"]: m for m in markets["items"]}
     assert by_venue["kalshi"]["question"] == "Will it rain in Testville on 3 Nov 2026?"
     assert "question" not in by_venue["polymarket"]
     assert "Example City" not in block
+
+
+def test_a_candle_row_that_is_not_kalshi_keeps_its_numbers():
+    block, calls = recorded(FakeApi())
+    candle = {name: answer for name, _, answer in calls}["skewtape_candles"]["items"][0]
+    assert candle["venue"] == "polymarket"
+    assert candle["ts"] == "2026-11-02T14:00:00+00:00"  # the SDK reads the time, so it comes back as +00:00
+    assert (candle["open"], candle["close"], candle["volume"]) == (0.57, 0.58, 1840.5)
+    assert candle["res"] == "1h"
+    assert '"volume": 1840.5' in block, "the numbers reach the README's block"
+
+
+def test_a_row_that_is_not_kalshi_keeps_only_a_whitelist_of_non_text_fields():
+    row = {
+        "venue": "polymarket",
+        "market_id": "m1",
+        "question": "Q",
+        "title": "T",
+        "rules": "R",
+        "outcome": "O",
+        "a_text_field_the_api_adds_later": "X",
+        "res": "1h",
+        "ts": "2026-11-02T14:00:00Z",
+        "open": 0.5,
+        "high": 0.6,
+        "low": 0.4,
+        "close": 0.55,
+        "volume": 3,
+    }
+    kept = record_answers._kept(row, tuple(row))
+    assert kept == {k: row[k] for k in record_answers.NON_TEXT_FIELDS if k in row}
+    assert set(kept) == {"venue", "market_id", "res", "ts", "open", "high", "low", "close", "volume"}
+    # Kalshi's own text is shown, as asked for.
+    kalshi = {"venue": "kalshi", "market_id": "m2", "question": "Q"}
+    assert record_answers._kept(kalshi, ("venue", "question")) == {"venue": "kalshi", "question": "Q"}
+
+
+def test_the_block_says_a_polymarket_row_keeps_ids_and_numbers_never_text():
+    block, _ = recorded(FakeApi())
+    assert "a Polymarket row keeps its ids and numbers, never its text" in block
 
 
 def test_an_error_is_kept_as_it_came():
