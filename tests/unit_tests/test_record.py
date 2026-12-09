@@ -6,6 +6,7 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
 from fake_api import HELLO, SUBSCRIBED, FakeApi, FakeFeedClient, trade
 
 from langchain_skewtape import SkewtapeToolkit
@@ -76,3 +77,10 @@ def test_the_quote_is_left_out_unless_asked_for():
     block, calls = recorded(FakeApi(), with_quote=False)
     assert "skewtape_quote" not in [name for name, _, _ in calls]
     assert "skewtape_quote" not in block
+
+
+def test_write_refuses_a_readme_without_its_markers_once_each():
+    block, _ = recorded(FakeApi(), with_quote=False)
+    for readme in ("no markers here", block + "\n" + block, record_answers.START + " only the start"):
+        with pytest.raises(SystemExit, match="once each"):
+            record_answers.write(readme, block)
