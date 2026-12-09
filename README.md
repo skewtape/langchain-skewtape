@@ -57,6 +57,7 @@ print(result["messages"][-1].content)
 
 ## What an answer looks like
 
+<!-- recorded answers: start -->
 A recorded run of `skewtape_matched_events` with `{"resolution_equal": true, "limit": 1}`, on skewtape's documented sample response (dated 14 Nov 2026, made-up values, fields cut to fit):
 
 ```json
@@ -66,8 +67,9 @@ A recorded run of `skewtape_matched_events` with `{"resolution_equal": true, "li
   "members": [{"venue": "kalshi", "market_id": "KXTEST-RAIN-26NOV03", "status": "active"},
               {"venue": "polymarket", "market_id": "0x8b2e5f0c4d7a19e3...", "status": "active"}]}]}
 ```
+<!-- recorded answers: end -->
 
-An error is an answer too, never a stack trace. From the same run:
+An error is an answer too, never a stack trace. Two, on skewtape's documented error responses:
 
 ```
 error plan_required: this needs the builder plan (This requires the builder plan.)
@@ -177,7 +179,7 @@ pytest                 # unit tests, no network: every tool on a fake transport
 pytest -m network      # the pinned sample, and the live API when SKEWTAPE_API_KEY is set
 ```
 
-The network tests read the pinned sample once (8 MB) from `api.skewtape.com/sample/{date}`, and need no key. The live API tests run only with `SKEWTAPE_API_KEY` set. CI runs the network tests on every push to main and every pull request.
+The network tests read the pinned sample once (8 MB) from `api.skewtape.com/sample/{date}`, and need no key. The live API tests run only with `SKEWTAPE_API_KEY` set, and `scripts/record_answers.py` records the answers this README shows, with a date. CI runs the network tests on every push to main and every pull request.
 
 ## About
 
