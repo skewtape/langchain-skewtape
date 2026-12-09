@@ -58,10 +58,14 @@ def test_matched_events_and_their_history(tools):
     ):
         out = answer(tools[name].invoke(args), PLAN_OR_POLICY)
         assert out is None or out["count"] <= 5
-    quote = tools["skewtape_quote"].invoke({"event_id": event_id, "outcome": "yes", "side": "buy", "size": 1})
-    assert not quote.startswith("error:"), (
-        quote
-    )  # a named error (venue_unreachable, rule_mismatch) is an answer
+    # The quote reads the venues' order books from this machine: only where that is allowed, by name.
+    if os.environ.get("SKEWTAPE_LIVE_QUOTE") == "1":
+        quote = tools["skewtape_quote"].invoke(
+            {"event_id": event_id, "outcome": "yes", "side": "buy", "size": 1}
+        )
+        assert not quote.startswith("error:"), (
+            quote
+        )  # a named error (venue_unreachable, rule_mismatch) is an answer
 
 
 def test_resolutions_fees_and_bundles(tools):

@@ -17,10 +17,10 @@ spec.loader.exec_module(record_answers)
 NOW = dt.datetime(2026, 12, 9, 10, 30, tzinfo=dt.UTC)
 
 
-def recorded(api: FakeApi):
+def recorded(api: FakeApi, with_quote: bool = True):
     tools = {t.name: t for t in SkewtapeToolkit(client=api.client()).get_tools()}
     tools["skewtape_watch_feed"].client = FakeFeedClient([HELLO, SUBSCRIBED, trade(101), trade(102)])
-    return record_answers.record(tools, NOW)
+    return record_answers.record(tools, NOW, with_quote=with_quote)
 
 
 def test_the_block_is_dated_and_holds_each_call():
@@ -69,3 +69,10 @@ def test_write_replaces_only_the_block_between_the_markers():
     json_blocks = [b.split("```", 1)[0] for b in out.split("```json\n")[1:]]
     for text in json_blocks[:6]:
         json.loads(text)
+
+
+def test_the_quote_is_left_out_unless_asked_for():
+    # It reads the venues' order books from the machine that runs the script.
+    block, calls = recorded(FakeApi(), with_quote=False)
+    assert "skewtape_quote" not in [name for name, _, _ in calls]
+    assert "skewtape_quote" not in block

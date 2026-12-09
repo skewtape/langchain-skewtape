@@ -2,10 +2,11 @@
 
     SKEWTAPE_API_KEY=... python scripts/record_answers.py            # print the block
     SKEWTAPE_API_KEY=... python scripts/record_answers.py --write    # put it in README.md, between its markers
+    SKEWTAPE_API_KEY=... python scripts/record_answers.py --quote    # also a quote: reads venue books from here
 
 Made with skewtape (https://skewtape.com). It runs the toolkit once (venues, a market search on Kalshi, one
-matched event that resolves alike, its daily candles, a quote of 10 contracts on it, and 5 seconds of the trades
-feed) and keeps a few fields of each answer, so the README shows what the tools answer, recorded once and dated:
+matched event that resolves alike, its daily candles, 5 seconds of the trades feed and, with --quote only, a quote
+of 10 contracts on it, which reads the venues' order books from this machine) and keeps a few fields of each answer, so the README shows what the tools answer, recorded once and dated:
 never a live price. Only ids are kept from a Polymarket row (no Polymarket market text goes in a commit). An
 error answer is kept as it came.
 """
@@ -46,8 +47,11 @@ def _list(answer: str, fields: tuple[str, ...], rows: int) -> Any:
     }
 
 
-def record(tools: dict[str, Any], now: dt.datetime) -> tuple[str, list[tuple[str, dict[str, Any], Any]]]:
-    """Run the calls; return the README block and each (tool, input, answer kept)."""
+def record(
+    tools: dict[str, Any], now: dt.datetime, with_quote: bool = False
+) -> tuple[str, list[tuple[str, dict[str, Any], Any]]]:
+    """Run the calls; return the README block and each (tool, input, answer kept). with_quote adds the quote,
+    which reads the venues' order books from this machine, so it is asked for by name."""
     calls: list[tuple[str, dict[str, Any], Any]] = []
 
     def run(name: str, args: dict[str, Any]) -> str:
@@ -99,22 +103,24 @@ def record(tools: dict[str, Any], now: dt.datetime) -> tuple[str, list[tuple[str
         args = {"res": "1d", "since": since, "event_id": event_id, "limit": 2}
         candle_fields = ("venue", "market_id", "token_id", "res", "ts", "open", "close", "volume")
         calls.append(("skewtape_candles", args, _list(run("skewtape_candles", args), candle_fields, 2)))
-        args = {"event_id": event_id, "outcome": "yes", "side": "buy", "size": 10}
-        quote = run("skewtape_quote", args)
-        if not quote.startswith("error"):
-            q = json.loads(quote)
-            quote = {
-                "plan": q["plan"],
-                "size_micro": q["size_micro"],
-                "avg_price_micros": q["avg_price_micros"],
-                "net_avg_price_micros": q["net_avg_price_micros"],
-                "legs": [
-                    {"venue": leg["venue"], "avg_price_micros": leg["avg_price_micros"]} for leg in q["legs"]
-                ],
-                "skipped": [{"venue": s["venue"], "reason": s["reason"]} for s in q["skipped"]],
-                "warnings": q["warnings"],
-            }
-        calls.append(("skewtape_quote", args, quote))
+        if with_quote:
+            args = {"event_id": event_id, "outcome": "yes", "side": "buy", "size": 10}
+            quote = run("skewtape_quote", args)
+            if not quote.startswith("error"):
+                q = json.loads(quote)
+                quote = {
+                    "plan": q["plan"],
+                    "size_micro": q["size_micro"],
+                    "avg_price_micros": q["avg_price_micros"],
+                    "net_avg_price_micros": q["net_avg_price_micros"],
+                    "legs": [
+                        {"venue": leg["venue"], "avg_price_micros": leg["avg_price_micros"]}
+                        for leg in q["legs"]
+                    ],
+                    "skipped": [{"venue": s["venue"], "reason": s["reason"]} for s in q["skipped"]],
+                    "warnings": q["warnings"],
+                }
+            calls.append(("skewtape_quote", args, quote))
     args = {"topics": ["trades"], "seconds": 5, "max_messages": 3}
     feed = run("skewtape_watch_feed", args)
     if not feed.startswith("error"):
@@ -161,11 +167,14 @@ def write(readme: str, block: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write", action="store_true", help="put the block in README.md")
+    parser.add_argument(
+        "--quote", action="store_true", help="also quote 10 contracts (reads venue order books from here)"
+    )
     opts = parser.parse_args(argv)
     from langchain_skewtape import SkewtapeToolkit
 
     tools = {t.name: t for t in SkewtapeToolkit().get_tools()}
-    block, calls = record(tools, dt.datetime.now(dt.UTC))
+    block, calls = record(tools, dt.datetime.now(dt.UTC), with_quote=opts.quote)
     errors = [name for name, _, answer in calls if isinstance(answer, str)]
     if errors:
         print(f"note: these answered an error, kept as it came: {', '.join(errors)}", file=sys.stderr)
