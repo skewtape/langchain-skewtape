@@ -1,0 +1,19 @@
+{
+ "data": [
+  {
+   "created_at": "2026-11-03T10:06:17.403377Z",
+   "event_type": "resolved",
+   "is_current": true,
+   "market_id": "KXTEST-RAIN-26NOV03",
+   "outcome": "yes",
+   "resolved_at": "2026-11-03T10:06:17.298554Z",
+   "schema_version": "1.2.0",
+   "seq": 1,
+   "source_kind": "venue_api",
+   "source_ref": "KXTEST-RAIN-26NOV03",
+   "source_text": "Resolves Yes if the Testville station records rain on 3 Nov 2026. Made-up text for tests.",
+   "venue": "kalshi"
+  }
+ ],
+ "next_cursor": null
+}

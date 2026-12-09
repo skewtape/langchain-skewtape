@@ -1,0 +1,71 @@
+{
+ "data": [
+  {
+   "block_reason_code": null,
+   "blocked": false,
+   "category": "Climate",
+   "close_at": "2026-11-03T10:00:16Z",
+   "fee_category": "quadratic:1",
+   "first_seen_at": "2026-11-01T09:12:03Z",
+   "first_trade_at": "2026-11-01T09:14:52Z",
+   "last_trade_at": "2026-11-03T09:58:41Z",
+   "market_id": "KXTEST-RAIN-26NOV03",
+   "open_at": "2026-11-01T09:11:00Z",
+   "outcomes": [
+    {
+     "label": "Yes",
+     "token_id": "yes"
+    },
+    {
+     "label": "Yes",
+     "token_id": "no"
+    }
+   ],
+   "quality_flags": [],
+   "question": "Will it rain in Testville on 3 Nov 2026?",
+   "rules_hash": "ed2d48f5d923eb398397163541b39374ee483fa8109964a99d80aff8643e0758",
+   "rules_text": "Resolves Yes if the Testville station records rain on 3 Nov 2026. Made-up text for tests.",
+   "schema_version": "1.3.0",
+   "slug": null,
+   "source_kind": "venue_api",
+   "status": "resolved",
+   "updated_at": "2026-11-03T10:06:17.403377Z",
+   "venue": "kalshi",
+   "venue_event_id": null
+  },
+  {
+   "block_reason_code": null,
+   "blocked": false,
+   "category": "Climate",
+   "close_at": null,
+   "fee_category": "finance",
+   "first_seen_at": "2026-11-01T16:04:12Z",
+   "first_trade_at": "2026-11-01T16:02:09Z",
+   "last_trade_at": "2026-11-03T09:57:13Z",
+   "market_id": "0x8b2e5f0c4d7a19e3b6f2c8a0d4e7b1f39c5a2d8e6b0f4c7a1d9e3b5f8c2a6d40",
+   "open_at": "2026-11-01T15:58:41Z",
+   "outcomes": [
+    {
+     "label": "1",
+     "token_id": "48331043336612883890938759509493159234755048973500640148014422747788308965732"
+    },
+    {
+     "label": "2",
+     "token_id": "10518405693278961251034972519364829176318490276451805943786240137591265284073"
+    }
+   ],
+   "quality_flags": [],
+   "question": "Will Example City's average temperature in 2026 be above 15.0 C?",
+   "rules_hash": "58dab7fe00aca7c5e89c4cf5798184100c674d2fd6782af14c93e4bbd98bcbe0",
+   "rules_text": "This market resolves to Yes if the average temperature recorded at Example City's central station for 2026 is above 15.0 degrees Celsius, as published by the national weather service by 31 January 2027. Otherwise it resolves to No.",
+   "schema_version": "1.3.0",
+   "slug": "will-example-citys-average-temperature-in-2026-be-above-15-0-c",
+   "source_kind": "chain",
+   "status": "resolved",
+   "updated_at": "2026-11-03T12:41:03Z",
+   "venue": "polymarket",
+   "venue_event_id": "35012"
+  }
+ ],
+ "next_cursor": null
+}

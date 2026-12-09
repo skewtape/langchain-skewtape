@@ -5,8 +5,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "langchain-skewtape"
-version = "0.1.0"
-description = "A LangChain tool that backtests across venues on a dated skewtape sample"
+version = "0.2.0"
+description = "Prediction-market data API and live feed: markets, trades, candles and matched events across venues in one schema, with a cross-venue backtest tool"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
@@ -15,12 +15,12 @@ dependencies = [
     "langchain-core>=1.9.2,<2",
     "pandas>=2.3.3,<4",
     "pyarrow>=22,<27",
-    # skewtape's own SDK: the download that checks a sha256 (download_file) and the check of a folder against
-    # its CHECKSUMS.sha256 (verify_checksums). Tested on 0.1.13.
-    "skewtape>=0.1.13,<0.2",
+    # skewtape's own SDK: every API call of the toolkit, the live feed (the stream extra), the download that
+    # checks a sha256 and the check of a folder against its CHECKSUMS.sha256. Tested on 0.1.13.
+    "skewtape[stream]>=0.1.13,<0.2",
     "httpx>=0.27,<1",
 ]
-keywords = ["langchain", "skewtape", "prediction markets", "backtest"]
+keywords = ["langchain", "skewtape", "prediction markets", "market data", "toolkit", "backtest"]
 
 [project.urls]
 Homepage = "https://skewtape.com"

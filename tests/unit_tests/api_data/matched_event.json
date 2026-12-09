@@ -1,0 +1,73 @@
+{
+ "category": "Climate",
+ "confidence": 0.96,
+ "event_id": "st_evt_00412",
+ "links": [
+  {
+   "a": "kalshi:KXTEST-RAIN-26NOV03",
+   "b": "polymarket:0x8b2e5f0c4d7a19e3b6f2c8a0d4e7b1f39c5a2d8e6b0f4c7a1d9e3b5f8c2a6d40",
+   "flags_version": 1,
+   "same_comparator": true,
+   "same_day": true,
+   "same_measure": true,
+   "same_other_terms": true,
+   "same_outcomes": true,
+   "same_source": null,
+   "same_subject": true,
+   "same_threshold": true,
+   "same_time": true,
+   "same_void_rules": true
+  }
+ ],
+ "matched_after_resolution": false,
+ "members": [
+  {
+   "block_reason_code": null,
+   "blocked": false,
+   "market_id": "KXTEST-RAIN-26NOV03",
+   "outcome_map": {
+    "no": "no",
+    "yes": "yes"
+   },
+   "pairwise_confidence": 0.96,
+   "resolution_equal_with": [
+    "polymarket:0x8b2e5f0c4d7a19e3b6f2c8a0d4e7b1f39c5a2d8e6b0f4c7a1d9e3b5f8c2a6d40"
+   ],
+   "rule_variant_notes": null,
+   "side_no_label": "Yes",
+   "side_yes_label": "Yes",
+   "status": "active",
+   "venue": "kalshi"
+  },
+  {
+   "block_reason_code": null,
+   "blocked": false,
+   "market_id": "0x8b2e5f0c4d7a19e3b6f2c8a0d4e7b1f39c5a2d8e6b0f4c7a1d9e3b5f8c2a6d40",
+   "outcome_map": {
+    "1": "yes",
+    "2": "no"
+   },
+   "pairwise_confidence": 0.96,
+   "resolution_equal_with": [
+    "kalshi:KXTEST-RAIN-26NOV03"
+   ],
+   "rule_variant_notes": null,
+   "side_no_label": "2",
+   "side_yes_label": "1",
+   "status": "active",
+   "venue": "polymarket"
+  }
+ ],
+ "method_version": "judge_v1/policy_1",
+ "published_at": null,
+ "question_canonical": "Will it rain in Testville on 3 Nov 2026?",
+ "resolution_equal": true,
+ "resolution_source": null,
+ "resolves_at": "2026-11-03T10:00:16Z",
+ "reviewed_at": "2026-11-02T03:12:44Z",
+ "reviewer": "auto:1",
+ "rule_note": "Both settle Yes if the Testville station records rain on 3 Nov 2026.",
+ "schema_version": "1.2.0",
+ "status": "approved",
+ "updated_at": "2026-11-02T03:12:44Z"
+}
