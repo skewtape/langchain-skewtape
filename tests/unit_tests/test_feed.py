@@ -2,6 +2,7 @@
 connection: what arrived, the bounds, the filters sent, and the feed's errors as answers."""
 
 import json
+import time
 
 from fake_api import HELLO, SUBSCRIBED, FakeFeedClient, trade
 
@@ -18,10 +19,14 @@ def test_the_tool_stops_at_max_messages_and_returns_them():
     assert client.connection.closed.is_set(), "the stream is closed after"
 
 
-def test_the_tool_stops_after_its_seconds_with_what_arrived():
+def test_the_tool_stops_after_its_seconds_with_what_arrived_and_closes_the_connection():
     client = FakeFeedClient([HELLO, SUBSCRIBED, trade(101)])
+    started = time.monotonic()
     out = json.loads(SkewtapeWatchFeedTool(client=client).invoke({"topics": ["trades"], "seconds": 0.3}))
     assert (out["count"], out["stopped"]) == (1, "seconds")
+    # A feed connection left open would hold one of the account's connections: the call closes it, at once.
+    assert client.connection.closed.is_set()
+    assert time.monotonic() - started < 3
 
 
 def test_the_filters_are_the_subscription():
