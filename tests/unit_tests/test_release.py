@@ -58,7 +58,7 @@ def test_the_workflow_runs_on_a_version_tag():
 
 def test_the_package_depends_on_skewtapes_sdk_and_names_its_repository():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert "skewtape>=0.1.13,<0.2" in project["dependencies"]
+    assert "skewtape[stream]>=0.1.13,<0.2" in project["dependencies"]
     assert project["urls"]["Source"] == "https://github.com/skewtape/langchain-skewtape"
     assert re.fullmatch(r"\d+\.\d+\.\d+", project["version"])
 
