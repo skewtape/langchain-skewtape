@@ -54,17 +54,25 @@ class SkewtapeToolkit(BaseToolkit):
         tools = toolkit.get_tools()
 
     The tools share one client (pass client= to give your own). The sample backtest needs no key; the others
-    use the account's plan, and a call the plan does not allow answers which plan it needs."""
+    use the account's plan, and a call the plan does not allow answers which plan it needs.
+
+    skewtape_download_url is left out unless allow_download_links=True: the signed link it answers lets anyone
+    who holds it fetch the account's paid files, so an agent gets it only when you ask for it."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     api_key: SecretStr | None = Field(default=None, exclude=True)
     client: Any = Field(default=None, exclude=True)
     sample_dir: str | None = None
+    allow_download_links: bool = False
 
     def get_tools(self) -> list[BaseTool]:
         if self.client is None and self.api_key is not None:
             self.client = Skewtape(api_key=self.api_key.get_secret_value())
-        tools: list[BaseTool] = [tool(api_key=self.api_key, client=self.client) for tool in API_TOOLS]
+        tools: list[BaseTool] = [
+            tool(api_key=self.api_key, client=self.client)
+            for tool in API_TOOLS
+            if self.allow_download_links or tool is not SkewtapeDownloadUrlTool
+        ]
         tools.append(SkewtapeBacktestTool(sample_dir=self.sample_dir))
         return tools

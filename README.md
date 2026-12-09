@@ -31,7 +31,7 @@ The tools share one client of skewtape's [Python SDK](https://pypi.org/project/s
 | `skewtape_fees` | The venues' fee schedule rows. |
 | `skewtape_quote` | What a size would cost across a matched event's venues, fees included. It reads the venues' order books from your machine, and places nothing. |
 | `skewtape_list_bundles` | The History snapshot and monthly Deltas bundles your plan may download. |
-| `skewtape_download_url` | A bundle file's download link, valid for an hour. |
+| `skewtape_download_url` | A bundle file's download link, by bundle id (such as `skewtape-history-2026-11`) and path, valid for an hour. Only with `SkewtapeToolkit(allow_download_links=True)`. |
 | `skewtape_backtest` | Your own trades (up to 50) replayed on skewtape's history: P&L before and after fees. |
 | `skewtape_watch_feed` | The live feed for up to 60 seconds and 100 messages: what arrived. |
 | `skewtape_backtest_across_venues` | The cross-venue backtest on the free, dated sample (no key). |
@@ -39,6 +39,8 @@ The tools share one client of skewtape's [Python SDK](https://pypi.org/project/s
 Lists return 20 rows unless you ask for another `limit`, and 100 at most, with `"more": true` when your filters left rows out: narrow them rather than page on. Every answer is JSON text; amounts in a quote are in millionths.
 
 Nothing here places, routes or signs an order.
+
+`skewtape_download_url` is left out of `get_tools()` unless you pass `allow_download_links=True`: the signed link it answers lets anyone who holds it fetch your plan's files, so an agent gets it only when you choose. `skewtape_list_bundles` is always there.
 
 ## In an agent
 

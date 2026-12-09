@@ -321,7 +321,10 @@ class SkewtapeListBundlesTool(SkewtapeApiTool):
 
 
 class DownloadUrlInput(BaseModel):
-    bundle: str = Field(description="A bundle's name, as skewtape_list_bundles lists it.")
+    bundle: str = Field(
+        description="A bundle's id (its id, not its name), such as skewtape-history-2026-11, as "
+        "skewtape_list_bundles lists it."
+    )
     path: str = Field(description="A file's path in that bundle.")
 
 
@@ -330,8 +333,9 @@ class SkewtapeDownloadUrlTool(SkewtapeApiTool):
 
     name: str = "skewtape_download_url"
     description: str = (
-        "Get the download link of one file of a History or Deltas bundle. The link works for an hour and is "
-        "logged against the account."
+        "Get the download link of one file of a History or Deltas bundle, by the bundle's id (such as "
+        "skewtape-history-2026-11) and the file's path, as skewtape_list_bundles lists them. The link works for "
+        "an hour, is logged against the account, and lets anyone who holds it fetch the file."
     )
     args_schema: type[BaseModel] = DownloadUrlInput
 

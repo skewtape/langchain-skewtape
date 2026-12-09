@@ -24,7 +24,7 @@ PLAN_OR_POLICY = ("error plan_required", "error blocked")
 
 @pytest.fixture(scope="module")
 def tools():
-    return {t.name: t for t in SkewtapeToolkit().get_tools()}
+    return {t.name: t for t in SkewtapeToolkit(allow_download_links=True).get_tools()}
 
 
 def answer(out: str, allowed: tuple[str, ...] = ()) -> dict | None:
@@ -77,7 +77,7 @@ def test_resolutions_fees_and_bundles(tools):
         bundle = bundles["items"][0]
         url = answer(
             tools["skewtape_download_url"].invoke(
-                {"bundle": bundle["name"], "path": bundle["files"][0]["path"]}
+                {"bundle": bundle["id"], "path": bundle["files"][0]["path"]}
             )
         )
         assert url["url"].startswith("https://")

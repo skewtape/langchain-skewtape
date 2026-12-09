@@ -58,8 +58,11 @@ CASES = {
         {"event_id": "st_evt_00412", "outcome": "yes", "side": "buy", "size": 10},
         "polymarket",
     ),
-    SkewtapeListBundlesTool: ({}, "history-2026-11"),
-    SkewtapeDownloadUrlTool: ({"bundle": "history", "path": "fills/2026-11.parquet"}, "expires_at"),
+    SkewtapeListBundlesTool: ({}, "skewtape-history-2026-11"),
+    SkewtapeDownloadUrlTool: (
+        {"bundle": "skewtape-history-2026-11", "path": "fills/2026-11.parquet"},
+        "expires_at",
+    ),
     SkewtapeTradesBacktestTool: (
         {"trades": [TRADE], "history": "none", "as_of": "2026-11-20T00:00:00Z", "on_missing_fee": "zero"},
         "totals",
@@ -178,13 +181,34 @@ def test_an_unexpected_failure_is_named_without_a_stack_trace():
 def test_the_toolkit_has_every_tool_on_one_client_and_no_order_tool():
     api = FakeApi()
     client = api.client()
-    tools = SkewtapeToolkit(client=client).get_tools()
+    tools = SkewtapeToolkit(client=client, allow_download_links=True).get_tools()
     names = [t.name for t in tools]
     assert names == [c.model_fields["name"].default for c in API_TOOLS] + ["skewtape_backtest_across_venues"]
     assert len(set(names)) == len(names) == 15
     assert all(getattr(t, "client", client) is client for t in tools)
     assert not [n for n in names if any(w in n for w in ("route", "order", "place", "sign"))]
     assert SkewtapeWatchFeedTool in API_TOOLS
+
+
+def test_download_links_are_left_out_unless_allowed():
+    # A signed link lets anyone who holds it fetch a paid file: the toolkit gives the tool only when asked.
+    names = [t.name for t in SkewtapeToolkit(client=FakeApi().client()).get_tools()]
+    assert "skewtape_download_url" not in names
+    assert "skewtape_list_bundles" in names
+    assert len(names) == 14
+    allowed = [
+        t.name for t in SkewtapeToolkit(client=FakeApi().client(), allow_download_links=True).get_tools()
+    ]
+    assert "skewtape_download_url" in allowed
+
+
+def test_a_bundle_is_asked_for_by_its_id_not_its_name():
+    tool = SkewtapeDownloadUrlTool(client=FakeApi().client())
+    assert tool.invoke({"bundle": "History snapshot 2026-11", "path": "fills/2026-11.parquet"}).startswith(
+        "error not_found"
+    )
+    assert "bundle's id" in tool.args_schema.model_fields["bundle"].description
+    assert "skewtape-history-2026-11" in tool.description
 
 
 def test_the_toolkit_takes_a_key():

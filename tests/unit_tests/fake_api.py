@@ -24,8 +24,8 @@ def body(name: str) -> Any:
 BUNDLES = {
     "bundles": [
         {
-            "id": "history-2026-11",
-            "name": "history",
+            "id": "skewtape-history-2026-11",
+            "name": "History snapshot 2026-11",
             "description": "The History snapshot (made up for tests).",
             "files": [{"path": "fills/2026-11.parquet", "bytes": 1024, "sha256": "0" * 64}],
         }
@@ -62,13 +62,18 @@ ERRORS = {
 class FakeApi:
     """The API on a mock transport: each path answers its fixture, or every request the error set."""
 
-    def __init__(self, error: str | None = None, repeat: int = 1):
+    def __init__(
+        self, error: str | None = None, repeat: int = 1, markets: list[dict[str, Any]] | None = None
+    ):
         self.error = error
         self.repeat = repeat  # each list's rows repeated, to have more rows than a limit
+        self.markets = markets  # the markets the list answers, in place of the fixture's
         self.requests: list[httpx.Request] = []
 
     def _list(self, name: str) -> dict[str, Any]:
         data = body(name)
+        if name == "markets" and self.markets is not None:
+            data = {**data, "data": self.markets}
         return {**data, "data": data["data"] * self.repeat, "next_cursor": None}
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -99,6 +104,11 @@ class FakeApi:
         if path.startswith("/v1/quote-context/"):
             return httpx.Response(200, json=body("quote_context"))
         if path.startswith("/v1/downloads/") and request.method == "POST":
+            # The API knows a bundle by its id, not by its name.
+            if path.split("/")[3] not in {b["id"] for b in BUNDLES["bundles"]}:
+                return httpx.Response(
+                    404, json={"error": {"code": "not_found", "message": "No such bundle."}}
+                )
             return httpx.Response(200, json=DOWNLOAD_URL)
         return httpx.Response(404, json={"error": {"code": "not_found", "message": f"no route {path}"}})
 
