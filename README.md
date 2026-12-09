@@ -1,8 +1,123 @@
 # langchain-skewtape
 
-Prediction-market data for builders. A [LangChain](https://docs.langchain.com) tool, made with [skewtape](https://skewtape.com), that backtests across venues on a free, dated sample.
+Prediction-market data for builders. [LangChain](https://docs.langchain.com) tools, made with [skewtape](https://skewtape.com): the data API and live feed (markets, trades, candles and matched events across venues in one schema), and a cross-venue backtest tool.
 
-When two venues list the same event and their markets resolve alike, a Yes on one and a No on the other pay one dollar together. The tool measures how far those two prices stray from one dollar, hour by hour, before and after each venue's taker fee.
+```bash
+pip install langchain-skewtape
+```
+
+You need Python 3.11 or later, and for the data tools a skewtape API key from the dashboard, in `SKEWTAPE_API_KEY`. The cross-venue backtest on the free sample needs no key: see [Backtest across venues, in five minutes](#backtest-across-venues-in-five-minutes).
+
+## The toolkit
+
+```python
+from langchain_skewtape import SkewtapeToolkit
+
+tools = SkewtapeToolkit().get_tools()  # the key from SKEWTAPE_API_KEY, or SkewtapeToolkit(api_key=...)
+```
+
+The tools share one client of skewtape's [Python SDK](https://pypi.org/project/skewtape/); pass `client=` to give your own. What a call may read is your plan's: a call the plan does not include answers which plan it needs.
+
+| Tool | What it does |
+|---|---|
+| `skewtape_venues` | The venues skewtape covers, with what each one's data may be used for. |
+| `skewtape_search_markets` | Markets across venues, by keywords in the question, venue, status, category or close time. |
+| `skewtape_get_market` | One market, by venue and market id. |
+| `skewtape_matched_events` | Matched events: one question on several venues, with each member market and whether they resolve alike. |
+| `skewtape_get_matched_event` | One matched event, with its members. |
+| `skewtape_fills` | Trade-level fills for a market, a matched event or a venue, between two times. |
+| `skewtape_candles` | 1m, 1h or 1d candles for a market, a matched event or a venue. |
+| `skewtape_resolutions` | How, when and on what source markets resolved. |
+| `skewtape_fees` | The venues' fee schedule rows. |
+| `skewtape_quote` | What a size would cost across a matched event's venues, fees included. It reads the venues' order books from your machine, and places nothing. |
+| `skewtape_list_bundles` | The History snapshot and monthly Deltas bundles your plan may download. |
+| `skewtape_download_url` | A bundle file's download link, valid for an hour. |
+| `skewtape_backtest` | Your own trades (up to 50) replayed on skewtape's history: P&L before and after fees. |
+| `skewtape_watch_feed` | The live feed for up to 60 seconds and 100 messages: what arrived. |
+| `skewtape_backtest_across_venues` | The cross-venue backtest on the free, dated sample (no key). |
+
+Lists return 20 rows unless you ask for another `limit`, and 100 at most, with `"more": true` when your filters left rows out: narrow them rather than page on. Every answer is JSON text; amounts in a quote are in millionths.
+
+Nothing here places, routes or signs an order.
+
+## In an agent
+
+The agent needs a chat model and your own key for it:
+
+```python
+from langchain.agents import create_agent
+from langchain_skewtape import SkewtapeToolkit
+
+agent = create_agent(model="anthropic:claude-sonnet-5-5", tools=SkewtapeToolkit().get_tools())
+result = agent.invoke(
+    {"messages": [{"role": "user", "content": "Which matched events resolve alike on Kalshi and Polymarket?"}]}
+)
+print(result["messages"][-1].content)
+```
+
+## What an answer looks like
+
+A recorded run of `skewtape_matched_events` with `{"resolution_equal": true, "limit": 1}`, on skewtape's documented sample response (dated 14 Nov 2026, made-up values, fields cut to fit):
+
+```json
+{"count": 1, "more": false, "items": [{"event_id": "st_evt_00412",
+  "question_canonical": "Will it rain in Testville on 3 Nov 2026?", "resolution_equal": true,
+  "confidence": 0.96, "status": "approved",
+  "members": [{"venue": "kalshi", "market_id": "KXTEST-RAIN-26NOV03", "status": "active"},
+              {"venue": "polymarket", "market_id": "0x8b2e5f0c4d7a19e3...", "status": "active"}]}]}
+```
+
+An error is an answer too, never a stack trace. From the same run:
+
+```
+error plan_required: this needs the builder plan (This requires the builder plan.)
+error rate_limited: too many requests; retry after 7 s
+```
+
+The codes: `plan_required` (with the plan the call needs), `blocked` (the data policy withholds this venue here), `unauthorized` (a refused key, or none), `rate_limited` (with the wait), `quota_exceeded` (with when it resets), `invalid_input`, `not_found`, `server_error` (with the request id), `venue_unreachable` and `rule_mismatch` (the quote), `backtest_error`.
+
+## The live feed
+
+`skewtape_watch_feed` listens for a short, bounded time, since an agent cannot hold a socket open. Its topics are `markets`, `trades`, `resolutions`, `matched_events` and `event_spread`, filtered by venue, market or matched event, on the Builder or Pro plan.
+
+To keep the stream yourself, `stream_feed` gives the SDK's own: it reconnects by itself and resumes where it stopped.
+
+```python
+from langchain_skewtape import stream_feed
+
+with stream_feed(["trades"], venues=["kalshi"]) as stream:
+    for message in stream:
+        print(message["kind"], message.get("seq"))
+```
+
+`collect_feed(stream, seconds=10, max_messages=20)` reads one for a bounded time, as the tool does.
+
+## Or through skewtape's MCP server
+
+skewtape also runs a remote MCP server at `https://api.skewtape.com/mcp` (Streamable HTTP; see [its docs](https://docs.skewtape.com/mcp)). With [langchain-mcp-adapters](https://github.com/langchain-ai/langchain-mcp-adapters), its tools load into LangChain the same way:
+
+```python
+import os
+
+from langchain_mcp_adapters.client import MultiServerMCPClient
+
+client = MultiServerMCPClient(
+    {
+        "skewtape": {
+            "transport": "http",
+            "url": "https://api.skewtape.com/mcp",
+            "headers": {"X-API-Key": os.environ["SKEWTAPE_API_KEY"]},
+        }
+    }
+)
+tools = await client.get_tools()
+```
+
+The server's tools are `search_docs` and `read_doc` (free) and `get_markets`, `get_matched_events`, `get_fills`, `get_candles`, `get_resolutions` and `get_event_spread` (on the Builder or Pro plan). This package adds the quote, the bundles, the backtests and the live feed, and runs in your own process.
+
+## Backtest across venues, in five minutes
+
+When two venues list the same event and their markets resolve alike, a Yes on one and a No on the other pay one dollar together. `skewtape_backtest_across_venues` measures how far those two prices stray from one dollar, hour by hour, before and after each venue's taker fee.
 
 On the sample of 7 Dec 2026: 61 links across venues, 844 hours, and a median gap of 1.00¢ before fees and 0.75¢ after.
 
@@ -15,9 +130,7 @@ links resolving alike with common hours: 61; hours: 844 (605 with a carried pric
 across 59 links with every fee known: median gap 0.0100 before fees, 0.0075 after (2 links with a fee unknown, left out)
 ```
 
-## Run it in five minutes
-
-You need Python 3.11 or later. The tool needs no model key to run.
+The tool needs no model key to run:
 
 ```bash
 pip install langchain-skewtape
@@ -36,28 +149,9 @@ python -c "from langchain_skewtape import SkewtapeBacktestTool; print(SkewtapeBa
 
 Use the folder name `unzip` made for `skewtape-sample-DATE`. It prints that sample's own date and figures, so they differ from the block above.
 
-Dependencies: `langchain-core`, `pandas`, `pyarrow`. The notebook in `examples/` adds `jupyter`.
-
-From a checkout: `pip install .` in this folder.
-
-## Use it in an agent
-
-The tool is a plain LangChain tool, so it goes where any tool goes. The agent needs a chat model and your own key for it:
-
-```python
-from langchain.agents import create_agent
-from langchain_skewtape import SkewtapeBacktestTool
-
-agent = create_agent(model="anthropic:claude-sonnet-5-5", tools=[SkewtapeBacktestTool()])
-result = agent.invoke(
-    {"messages": [{"role": "user", "content": "How far do two venues stray from one dollar on this sample?"}]}
-)
-print(result["messages"][-1].content)
-```
-
 `examples/backtest_across_venues.ipynb` runs the same steps, with the table of links.
 
-## What it measures
+### What it measures
 
 - **Link:** two members of one matched event, on different venues.
 - **Gap:** one dollar less the cheaper of Yes on one and No on the other, in dollars per contract. The gap after fees adds each venue's taker fee, from the sample's fee schedule.
@@ -68,23 +162,23 @@ It is notebook 01 of the skewtape sample, as a function. The code is `src/langch
 
 ## Limits
 
-- **One week.** The sample covers seven days and about 260 matched events. That is too short to draw a rule about the market from.
-- **Hourly candles.** Orders and depth are not in the sample, so the gap is a measure of closing prices, not of what a fill would have paid.
-- **Fees from the schedule,** not from each fill. A venue rounds each order's fee, so a real fill can differ by a fraction of a cent.
-- **The date is pinned.** The code pins the sample of 2026-12-07 and its sha256, and that sample is kept for good. Other dates stay unless withdrawn: when one is gone, `fetch_sample` says so, and `newest_sample_date()` tells you the newest. Pass a date and its sha256 to use another.
-- **Rate limits.** The sample needs none: one download from `api.skewtape.com/sample/{date}`. Live data is a different product and needs a key and a plan, see [skewtape.com](https://skewtape.com). Nothing here uses it.
-- **Licence of the data.** The code is MIT. The sample keeps its own licence: personal and research use. It ships in the zip as `LICENSE.md`, with `ATTRIBUTION.md`.
+- **Your plan decides** what the data tools read; the free sample backtest needs none. Live data is billed by plan: see [skewtape.com](https://skewtape.com).
+- **Bounded calls.** A list returns 100 rows at most, the feed listens 60 seconds at most, and a backtest takes 50 trades at most.
+- **The quote reads order books now,** from your machine, so it changes from one call to the next. It places nothing.
+- **The sample is one week.** Seven days and about 260 matched events, hourly candles, fees from the schedule rather than each fill: too short to draw a rule about the market from.
+- **The sample's date is pinned.** The code pins the sample of 2026-12-07 and its sha256, and that sample is kept for good. Other dates stay unless withdrawn: when one is gone, `fetch_sample` says so, and `newest_sample_date()` tells you the newest. Pass a date and its sha256 to use another.
+- **Licence of the data.** The code is MIT. The data keeps its own licence: the sample's is personal and research use, and ships in the zip as `LICENSE.md`, with `ATTRIBUTION.md`.
 
 ## Tests
 
 ```bash
 pip install pytest langchain-tests
-pytest                 # unit tests, no network
-pytest -m network      # reads the pinned sample over the network
+pytest                 # unit tests, no network: every tool on a fake transport
+pytest -m network      # the pinned sample, and the live API when SKEWTAPE_API_KEY is set
 ```
 
-The network tests read the pinned sample once (8 MB) from `api.skewtape.com/sample/{date}`, and need no key. CI runs them on every push to main and every pull request.
+The network tests read the pinned sample once (8 MB) from `api.skewtape.com/sample/{date}`, and need no key. The live API tests run only with `SKEWTAPE_API_KEY` set. CI runs the network tests on every push to main and every pull request.
 
 ## About
 
-[skewtape](https://skewtape.com) is one API, one MCP server and one schema across the prediction-market venues. This package uses its [Python SDK](https://pypi.org/project/skewtape/) (`skewtape`, installed with it) for the download and the checksums, and keeps the backtest and the LangChain glue. A release is a tag: see [RELEASING.md](RELEASING.md). This example is not endorsed by LangChain.
+[skewtape](https://skewtape.com) is one API, one MCP server and one schema across the prediction-market venues. This package is built on its [Python SDK](https://pypi.org/project/skewtape/) (`skewtape`, installed with it), and keeps the LangChain glue and the cross-venue backtest. A release is a tag: see [RELEASING.md](RELEASING.md). This package is not endorsed by LangChain.
