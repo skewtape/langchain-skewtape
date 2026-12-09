@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
-from fake_api import HELLO, SUBSCRIBED, FakeApi, FakeFeedClient, trade
+from fake_api import HELLO, SUBSCRIBED, FakeApi, FakeFeedClient, body, trade
 
 from langchain_skewtape import SkewtapeToolkit
 
@@ -84,3 +84,57 @@ def test_write_refuses_a_readme_without_its_markers_once_each():
     for readme in ("no markers here", block + "\n" + block, record_answers.START + " only the start"):
         with pytest.raises(SystemExit, match="once each"):
             record_answers.write(readme, block)
+
+
+def kalshi_market(question: str, market_id: str) -> dict:
+    market = next(m for m in body("markets")["data"] if m["venue"] == "kalshi")
+    return {**market, "question": question, "market_id": market_id}
+
+
+def test_a_question_that_breaks_the_copy_rules_is_not_shown():
+    markets = [
+        kalshi_market("Will the Testville team win the cup?", "KXTEST-CUP"),
+        kalshi_market("Will it rain in Testville on 3 Nov 2026?", "KXTEST-RAIN"),
+        kalshi_market("Will it snow in Testville on 4 Nov 2026?", "KXTEST-SNOW"),
+    ]
+    block, calls = recorded(FakeApi(markets=markets), with_quote=False)
+    shown = {name: answer for name, _, answer in calls}["skewtape_search_markets"]["items"]
+    assert [m["market_id"] for m in shown] == ["KXTEST-RAIN", "KXTEST-SNOW"]
+    assert record_answers.copy_problems(block) == []
+
+
+def test_when_every_question_breaks_them_the_markets_are_shown_by_id():
+    markets = [
+        kalshi_market("Who will win?", "KXTEST-A"),
+        kalshi_market("Best odds \u2014 today", "KXTEST-B"),
+    ]
+    block, calls = recorded(FakeApi(markets=markets), with_quote=False)
+    shown = {name: answer for name, _, answer in calls}["skewtape_search_markets"]["items"]
+    assert [m["market_id"] for m in shown] == ["KXTEST-A", "KXTEST-B"]
+    assert all("question" not in m for m in shown)
+    assert record_answers.copy_problems(block) == []
+
+
+def test_the_copy_rules_catch_inflections_and_dashes_and_write_refuses_them():
+    text = "Odds of a WIN; winners won; signals \u2013 edge \u00b7 arbitrage, Euros, an LLM, AI-powered; tips"
+    assert record_answers.copy_problems(text) == sorted(
+        [
+            "odds",
+            "win",
+            "winners",
+            "won",
+            "signals",
+            "\u2013",
+            "edge",
+            "\u00b7",
+            "arbitrage",
+            "euros",
+            "llm",
+            "ai-powered",
+            "tips",
+        ]
+    )
+    assert record_answers.copy_problems("Will it rain? window, wine, pinned, edgeless") == []
+    with pytest.raises(SystemExit, match="copy rules"):
+        record_answers.check("a block where someone will win")
+    record_answers.check("a clean block")

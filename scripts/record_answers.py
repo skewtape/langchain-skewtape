@@ -8,7 +8,8 @@ Made with skewtape (https://skewtape.com). It runs the toolkit once (venues, a m
 matched event that resolves alike, its daily candles, 5 seconds of the trades feed and, with --quote only, a quote
 of 10 contracts on it, which reads the venues' order books from this machine) and keeps a few fields of each answer, so the README shows what the tools answer, recorded once and dated:
 never a live price. Only ids are kept from a Polymarket row (no Polymarket market text goes in a commit). An
-error answer is kept as it came.
+error answer is kept as it came. A Kalshi question that breaks skewtape's copy rules is not shown, and --write
+refuses a block that breaks them.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import argparse
 import datetime as dt
 import importlib.metadata
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -24,6 +26,28 @@ from typing import Any
 START = "<!-- recorded answers: start -->"
 END = "<!-- recorded answers: end -->"
 README = Path(__file__).resolve().parents[1] / "README.md"
+
+# skewtape's copy rules: words the README never shows, their inflections included, and the dashes.
+BANNED = re.compile(
+    r"\b(?:odds?|bets?|betting|bettors?|picks?|picked|picking|signals?|edges?|tips?|win|wins|won|winning"
+    r"|winners?|arbitrage|euros?|llms?|ai-powered|pairs?|paired|cherry-pick(?:s|ed|ing)?)\b"
+    "|[\u2014\u2013\u00b7]",
+    re.IGNORECASE,
+)
+
+
+def copy_problems(text: str) -> list[str]:
+    """The words and dashes in text that skewtape's copy rules ban, each once."""
+    return sorted({m.group(0).lower() for m in BANNED.finditer(text)})
+
+
+def check(block: str) -> None:
+    """Refuse a block that breaks the copy rules: the README is skewtape's own copy."""
+    problems = copy_problems(block)
+    if problems:
+        raise SystemExit(
+            f"the block holds what skewtape's copy rules ban ({', '.join(problems)}); nothing written"
+        )
 
 
 def _kept(row: dict[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:
@@ -70,16 +94,21 @@ def record(
             },
         )
     )
-    args = {"venue": "kalshi", "status": ["open"], "limit": 2}
+    # Ten markets are read, and the first two whose question passes the copy rules are shown; when none
+    # does, two are shown by their ids alone.
+    args = {"venue": "kalshi", "status": ["open"], "limit": 10}
+    markets = run("skewtape_search_markets", args)
+    if not markets.startswith("error"):
+        found = json.loads(markets)
+        rows = found["items"]
+        clean = [r for r in rows if not copy_problems(str(r.get("question", "")))]
+        shown = clean[:2] or [{k: v for k, v in r.items() if k != "question"} for r in rows[:2]]
+        markets = json.dumps({**found, "items": shown})
     calls.append(
         (
             "skewtape_search_markets",
             args,
-            _list(
-                run("skewtape_search_markets", args),
-                ("venue", "market_id", "question", "status", "close_at"),
-                2,
-            ),
+            _list(markets, ("venue", "market_id", "question", "status", "close_at"), 2),
         )
     )
     args = {"resolution_equal": True, "limit": 1}
@@ -178,7 +207,11 @@ def main(argv: list[str] | None = None) -> int:
     errors = [name for name, _, answer in calls if isinstance(answer, str)]
     if errors:
         print(f"note: these answered an error, kept as it came: {', '.join(errors)}", file=sys.stderr)
+    problems = copy_problems(block)
+    if problems:
+        print(f"note: the block holds what the copy rules ban: {', '.join(problems)}", file=sys.stderr)
     if opts.write:
+        check(block)
         README.write_text(write(README.read_text(), block))
         print(f"wrote {len(calls)} recorded answers into {README}")
     else:
