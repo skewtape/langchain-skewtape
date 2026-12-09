@@ -50,7 +50,7 @@ from langchain_skewtape import SkewtapeToolkit
 
 agent = create_agent(model="anthropic:claude-sonnet-5-5", tools=SkewtapeToolkit().get_tools())
 result = agent.invoke(
-    {"messages": [{"role": "user", "content": "Which matched events resolve alike on Kalshi and Polymarket?"}]}
+    {"messages": [{"role": "user", "content": "Which matched events on Kalshi resolve alike?"}]}
 )
 print(result["messages"][-1].content)
 ```
