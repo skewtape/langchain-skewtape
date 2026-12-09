@@ -60,7 +60,7 @@ print(result["messages"][-1].content)
 ## What an answer looks like
 
 <!-- recorded answers: start -->
-Recorded on 09 Dec 2026 at 11:13 UTC with langchain-skewtape 0.2.0 and skewtape 0.1.13, on skewtape's live API (fields cut to fit; a Polymarket row keeps its ids only). Static: a new run gives new answers.
+Recorded on 09 Dec 2026 at 11:59 UTC with langchain-skewtape 0.2.0 and skewtape 0.1.13, on skewtape's live API (fields cut to fit; a Polymarket row keeps its ids and numbers, never its text). Static: a new run gives new answers.
 
 `skewtape_venues` with `{}`:
 
@@ -134,7 +134,7 @@ Recorded on 09 Dec 2026 at 11:13 UTC with langchain-skewtape 0.2.0 and skewtape 
 }
 ```
 
-`skewtape_candles` with `{"res": "1d", "since": "2026-12-06T11:13:32+00:00", "event_id": "st_evt_00005", "limit": 2}`:
+`skewtape_candles` with `{"res": "1d", "since": "2026-12-06T11:59:19+00:00", "event_id": "st_evt_00005", "limit": 2}`:
 
 ```json
 {
@@ -144,12 +144,22 @@ Recorded on 09 Dec 2026 at 11:13 UTC with langchain-skewtape 0.2.0 and skewtape 
   {
    "venue": "polymarket",
    "market_id": "0x76e7f72aef4e8533e5f3e6672f223899682d52849e022cac8592a7a4f56cb1a7",
-   "token_id": "110019173159497601890185982110288059630145133550736057426590379802485059775937"
+   "token_id": "110019173159497601890185982110288059630145133550736057426590379802485059775937",
+   "res": "1d",
+   "ts": "2026-12-07T00:00:00+00:00",
+   "open": 0.86,
+   "close": 0.87,
+   "volume": 2269.742671
   },
   {
    "venue": "polymarket",
    "market_id": "0x76e7f72aef4e8533e5f3e6672f223899682d52849e022cac8592a7a4f56cb1a7",
-   "token_id": "110019173159497601890185982110288059630145133550736057426590379802485059775937"
+   "token_id": "110019173159497601890185982110288059630145133550736057426590379802485059775937",
+   "res": "1d",
+   "ts": "2026-12-08T00:00:00+00:00",
+   "open": 0.86,
+   "close": 0.85,
+   "volume": 130.886364
   }
  ]
 }
