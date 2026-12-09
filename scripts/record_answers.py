@@ -6,10 +6,11 @@
 
 Made with skewtape (https://skewtape.com). It runs the toolkit once (venues, a market search on Kalshi, one
 matched event that resolves alike, its daily candles, 5 seconds of the trades feed and, with --quote only, a quote
-of 10 contracts on it, which reads the venues' order books from this machine) and keeps a few fields of each answer, so the README shows what the tools answer, recorded once and dated:
-never a live price. Only ids are kept from a Polymarket row (no Polymarket market text goes in a commit). An
-error answer is kept as it came. A Kalshi question that breaks skewtape's copy rules is not shown, and --write
-refuses a block that breaks them.
+of 10 contracts on it, which reads the venues' order books from this machine) and keeps a few fields of each answer,
+so the README shows what the tools answer, recorded once and dated: never a live price. A Polymarket row keeps
+its ids and numbers, never its text (no Polymarket market text goes in a commit). An error answer is kept as it
+came. A Kalshi question that breaks skewtape's copy rules is not shown, and --write refuses a block that breaks
+them.
 """
 
 from __future__ import annotations
@@ -50,13 +51,29 @@ def check(block: str) -> None:
         )
 
 
+# What a row of any venue but Kalshi keeps: ids, the status and numbers, never text. A whitelist, so a text
+# field the API adds later cannot slip in.
+NON_TEXT_FIELDS = (
+    "venue",
+    "market_id",
+    "event_id",
+    "token_id",
+    "status",
+    "res",
+    "ts",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+)
+
+
 def _kept(row: dict[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:
     kept = {f: row[f] for f in fields if f in row}
     if row.get("venue") not in (None, "kalshi"):
-        # Only Kalshi's own text is shown; any other venue's row keeps its ids.
-        kept = {
-            f: v for f, v in kept.items() if f in ("venue", "market_id", "event_id", "token_id", "status")
-        }
+        # Only Kalshi's own text is shown; any other venue's row keeps its ids and numbers.
+        kept = {f: v for f, v in kept.items() if f in NON_TEXT_FIELDS}
     return kept
 
 
@@ -166,7 +183,8 @@ def record(
         START,
         (
             f"Recorded on {now:%d %b %Y} at {now:%H:%M} UTC with langchain-skewtape {version} and skewtape {sdk}, "
-            "on skewtape's live API (fields cut to fit; a Polymarket row keeps its ids only). Static: a new run "
+            "on skewtape's live API (fields cut to fit; a Polymarket row keeps its ids and numbers, never its text). "
+            "Static: a new run "
             "gives new answers."
         ),
         "",
