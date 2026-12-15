@@ -205,7 +205,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not command:
         parser.error("give the command after --")
-    return record(
+    status = record(
         command,
         args.output,
         title=args.title,
@@ -216,6 +216,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         timeout=args.timeout,
         show=args.show,
     )
+    if status:
+        print(f"the command ended with status {status}: the file holds what it printed", file=sys.stderr)
+    return status
 
 
 if __name__ == "__main__":

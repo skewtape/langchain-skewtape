@@ -181,5 +181,7 @@ def test_the_command_line_writes_the_file(tmp_path, capsys):
     header, frames = cast_of(out)
     assert header["title"] == "from the command line" and frames[0][2] == "$ echo\r\n"
     assert "wrote" in capsys.readouterr().err
+    assert record_cast.main(["-o", str(out), "--", PY, "-c", "raise SystemExit(4)"]) == 4
+    assert "the command ended with status 4" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         record_cast.main(["-o", str(out)])
