@@ -8,7 +8,7 @@ Made with skewtape (https://skewtape.com): prediction-market data for builders.
     python examples/demo_agent.py "Is the Fed's January 2027 rate hike market priced the same on Kalshi and Polymarket? Give each venue's yes ask and when it resolves."
 
 It prints each tool call (its name and arguments), a short line of what the tool answered, and the agent's answer as
-the last line, starting "Agent: ". Both keys are read from the environment and are never printed. The agent is
+the end, starting "Agent: " (wrapped at word boundaries, with a 7 space indent). Both keys are read from the environment and are never printed. The agent is
 LangChain's own (create_agent) on claude-sonnet-5-5 and the toolkit's real tools; the tools place nothing.
 """
 
@@ -20,11 +20,12 @@ import json
 import os
 import re
 import sys
+import textwrap
 from collections.abc import Mapping, Sequence
 from typing import Any, TextIO
 
 MODEL = "claude-sonnet-5-5"
-WIDTH = 100  # the width of the recording: a line is cut to fit it
+WIDTH = 140  # the width of the recording: a line is cut to fit it, the answer is wrapped to it
 
 SYSTEM_PROMPT = """You answer questions about prediction markets with skewtape's tools. Use few steps. Your \
 final answer is two sentences of plain text, with no markdown and no lists.
@@ -158,7 +159,9 @@ class Printer:
         self.line("  " + self.cut(tidy(brief(self.clean(text))), self.width - 3), "2")
 
     def answer(self, text: str) -> None:
-        self.line("Agent: " + " ".join(tidy(text).split()), "1;32")
+        words = "Agent: " + " ".join(tidy(text).split())
+        for part in textwrap.wrap(words, width=self.width - 1, subsequent_indent=" " * len("Agent: ")):
+            self.line(part, "1;32")
 
 
 def label(item: Any) -> str:

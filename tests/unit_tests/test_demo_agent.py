@@ -105,12 +105,10 @@ def run(model=None, toolkit=None, argv=(QUESTION,), env=None):
 def test_it_prints_each_tool_call_a_short_result_and_the_answer_last():
     status, lines = run()
     assert status == 0
-    assert lines[1].startswith(
-        "  2 rows: kalshi KXTEST-RAIN-26NOV03, polymarket 0x8b2e5f0c4d7a19e3b6f2c8a0d4e7b"
-    )
-    assert lines[1].endswith("...") and len(lines[1]) <= demo.WIDTH, (
-        "a long answer is cut to the recording's width"
-    )
+    assert lines[1] == (
+        "  2 rows: kalshi KXTEST-RAIN-26NOV03, "
+        "polymarket 0x8b2e5f0c4d7a19e3b6f2c8a0d4e7b1f39c5a2d8e6b0f4c7a1d9e3b5f8c2a6d40"
+    ), "at 140 wide the whole line fits"
     assert lines == [
         '> skewtape_search_markets(venue="kalshi", q="rain", status=["open"])',
         lines[1],
@@ -129,7 +127,7 @@ def test_no_line_is_wider_than_the_recording():
     assert max(len(line) for line in lines) <= demo.WIDTH
 
 
-def test_the_answer_is_one_line_starting_agent_even_if_the_model_wraps_it():
+def test_a_short_answer_is_one_line_starting_agent_even_if_the_model_wraps_it():
     _, lines = run(model=scripted(AIMessage(content="Two lines,\n\n  with   spaces.")))
     assert lines == ["Agent: Two lines, with spaces."]
 
@@ -164,6 +162,54 @@ def test_a_run_that_fails_ends_with_the_error_and_exit_1():
 
     status, lines = run(model=Broken(messages=iter([])))
     assert (status, lines) == (1, ["error: RuntimeError: the model is down"])
+
+
+def test_a_tool_line_wider_than_the_recording_is_cut_with_three_dots():
+    out = io.StringIO()
+    printer = demo.Printer(out, width=60)
+    printer.call("skewtape_search_markets", {"q": "x" * 200})
+    printer.result(json.dumps({"items": [{"venue": "polymarket", "market_id": "0x" + "ab" * 40}]}))
+    lines = out.getvalue().splitlines()
+    assert len(lines) == 2 and all(len(line) <= 60 and line.endswith("...") for line in lines)
+
+
+def test_the_recording_is_140_wide():
+    assert demo.WIDTH == 140
+
+
+def test_a_long_answer_is_wrapped_at_word_boundaries_with_a_seven_space_indent():
+    words = [f"word{n}" for n in range(60)]
+    out = io.StringIO()
+    demo.Printer(out, width=40).answer(" ".join(words))
+    lines = out.getvalue().splitlines()
+    assert len(lines) > 3
+    assert lines[0].startswith("Agent: word0 ") and all(line.startswith("       word") for line in lines[1:])
+    assert all(len(line) <= 39 for line in lines)
+    assert " ".join(line.strip().removeprefix("Agent: ") for line in lines).split() == words, (
+        "no word is split"
+    )
+
+
+def test_each_wrapped_line_of_the_answer_is_coloured_on_a_terminal():
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    out = Terminal()
+    demo.Printer(out, width=30).answer("one two three four five six seven eight nine ten eleven twelve")
+    lines = out.getvalue().splitlines()
+    assert len(lines) > 1 and all(
+        line.startswith("\x1b[1;32m") and line.endswith("\x1b[0m") for line in lines
+    )
+
+
+def test_a_long_answer_through_the_agent_fits_the_recording_and_follows_the_rules():
+    answer = " ".join(["Kalshi quotes the yes ask at 0.43 and Polymarket quotes it at 0.45."] * 4)
+    status, lines = run(model=scripted(AIMessage(content=answer)))
+    assert status == 0 and len(lines) > 1
+    assert lines[0].startswith("Agent: ") and all(line.startswith("       ") for line in lines[1:])
+    assert max(len(line) for line in lines) <= demo.WIDTH
+    assert demo.findings("\n".join(lines)) == []
 
 
 def test_no_answer_is_an_error():
