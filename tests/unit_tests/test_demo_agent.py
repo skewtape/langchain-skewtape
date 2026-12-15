@@ -3,6 +3,7 @@
 import importlib.util
 import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -226,16 +227,115 @@ def test_the_text_of_a_message_is_a_string_or_blocks():
     )
 
 
+def without_rules_region(text: str) -> str:
+    """The demo file without the region that names the banned words, which it must, to check for them."""
+    start, end = text.index("# writing rules: begin"), text.index("# writing rules: end")
+    return text[:start] + text[end:]
+
+
 def test_the_demo_and_the_recorder_obey_the_copy_rules():
     record_answers = load("scripts/record_answers.py", "record_answers")
-    for relative in (
-        "examples/demo_agent.py",
-        "scripts/record_cast.py",
-        "tests/unit_tests/test_demo_agent.py",
-    ):
-        text = (ROOT / relative).read_text()
-        assert record_answers.copy_problems(text) == [], relative
+    demo_text = without_rules_region((ROOT / "examples/demo_agent.py").read_text())
+    assert record_answers.copy_problems(demo_text) == []
+    assert record_answers.copy_problems((ROOT / "scripts/record_cast.py").read_text()) == []
     assert record_answers.copy_problems(demo.SYSTEM_PROMPT) == []
+
+
+def test_the_agent_is_told_every_banned_word_and_the_check_flags_each_of_them():
+    for word in demo.BANNED_WORDS:
+        assert word in demo.RULES_PROMPT
+        assert demo.findings(f"It is a {word} today."), word
+        assert demo.findings(f"It is a {word.upper()} today."), word
+    assert (
+        "em dashes" in demo.RULES_PROMPT and "lowercase" in demo.RULES_PROMPT and "emoji" in demo.RULES_PROMPT
+    )
+
+
+def test_the_rules_find_dashes_emoji_the_brand_and_counts_of_venues():
+    assert demo.findings("Kalshi \u2014 0.43") == ["a dash"]
+    assert demo.findings("0.43 \u2013 0.45") == ["a dash"]
+    assert demo.findings("a \U0001f600 face") == ["an emoji"]
+    assert demo.findings("Skewtape and SKEWTAPE") == [
+        "SKEWTAPE (write skewtape)",
+        "Skewtape (write skewtape)",
+    ]
+    counted = ["two venues", "8 venues", "both venues", "several prediction venues", "Many venues"]
+    for text in counted:
+        assert demo.findings(f"on {text} now") == [text.lower()], text
+    assert (
+        demo.findings(
+            "Kalshi and Polymarket, each venue's yes ask, from skewtape, st_evt_00306, KXFEDDECISION-27JAN-H26"
+        )
+        == []
+    )
+    assert demo.findings("a win") == ["win"] and demo.findings("winning bets") == ["bets", "winning"]
+    assert demo.findings("0xabc123edge") == [] and demo.findings("knowledge, tipsy, wind, owner") == []
+
+
+def test_tidy_takes_out_what_breaks_the_rules():
+    assert demo.tidy("a \u2014 b \u2013 c") == "a, b, c"
+    assert demo.tidy("Skewtape: two venues, the odds") == "skewtape: ..., the ..."
+    assert demo.findings(demo.tidy("Skewtape \u2014 two venues, winning \U0001f600 odds")) == []
+
+
+def test_a_tool_line_with_a_dash_or_a_banned_word_is_printed_clean():
+    out = io.StringIO()
+    printer = demo.Printer(out)
+    printer.result(json.dumps({"items": [{"venue": "kalshi", "market_id": "KX-win"}, {"event_id": "e"}]}))
+    printer.result("error: the rate \u2014 as the odds say")
+    printer.call("skewtape_search_markets", {"q": "who will win \u2014 the vote"})
+    text = out.getvalue()
+    assert text.count("\n") == 3 and demo.findings(text) == []
+    assert "..." in text and ", " in text
+
+
+def test_an_answer_that_breaks_the_rules_is_rewritten_by_the_model_and_printed_as_the_rewrite():
+    model = scripted(
+        call("skewtape_get_matched_event", {"event_id": EVENT}, 1),
+        AIMessage(content="Kalshi is 0.43 \u2014 Polymarket is 0.45 on both venues."),
+        AIMessage(content="Kalshi is 0.43. Polymarket is 0.45."),
+    )
+    status, lines = run(model=model)
+    assert status == 0 and lines[-1] == "Agent: Kalshi is 0.43. Polymarket is 0.45."
+
+
+def test_an_answer_that_still_breaks_the_rules_after_two_rewrites_is_printed_clean():
+    bad = "The odds \u2014 two venues."
+    model = scripted(
+        call("skewtape_get_matched_event", {"event_id": EVENT}, 1),
+        AIMessage(content=bad),
+        AIMessage(content=bad),
+        AIMessage(content=bad),
+    )
+    status, lines = run(model=model)
+    assert status == 0 and lines[-1] == "Agent: The ..., ...."
+    assert demo.findings("\n".join(lines)) == []
+
+
+ASKED: list = []
+
+
+class CountingModel(ScriptedModel):
+    """A scripted model that notes each time it is asked."""
+
+    def invoke(self, input, config=None, **kwargs):
+        ASKED.append(input)
+        return super().invoke(input, config, **kwargs)
+
+
+def test_a_clean_answer_is_not_rewritten():
+    ASKED.clear()
+    script = the_script()
+    status, _ = run(model=CountingModel(messages=script.messages))
+    assert status == 0
+    assert len(ASKED) == 5, "four tool calls and the answer: the model is not asked again to rewrite"
+
+
+def test_the_whole_run_passes_the_rules_as_the_site_checks_them():
+    status, lines = run()
+    assert status == 0
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", "\n".join(lines))
+    assert demo.findings(plain) == []
 
 
 def test_the_recorder_records_the_demo_run_with_no_key_in_the_file(tmp_path):
@@ -256,3 +356,9 @@ def test_the_recorder_records_the_demo_run_with_no_key_in_the_file(tmp_path):
     assert status == 0
     assert not any(v in text for v in KEYS.values())
     assert "Agent: Kalshi's yes ask is 0.43" in text and "$ python examples/demo_agent.py" in text
+    frames = [json.loads(line) for line in text.splitlines()[1:]]
+    assert demo.findings(re.sub(r"\x1b\[[0-9;]*m", "", "".join(f[2] for f in frames))) == [], (
+        "what the site checks"
+    )
+    header = json.loads(text.splitlines()[0])
+    assert (header["width"], header["title"], isinstance(header["timestamp"], int)) == (100, "test", True)

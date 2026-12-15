@@ -15,6 +15,7 @@ LangChain's own (create_agent) on claude-sonnet-5-5 and the toolkit's real tools
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -36,6 +37,77 @@ Each event lists its member markets: look for the market id among an event's mem
 max_messages 1, seconds 8. Each member's quotes hold the best ask for each outcome.
 4. Read when the event resolves with skewtape_get_matched_event (resolves_at).
 Quote each price as the tool gives it, in dollars, with its venue's name. Never guess a price."""
+
+# writing rules: begin. The one place in this file that names the banned words.
+# The words the site's writing rules ban, and the rules themselves, as the agent is told them. The check below
+# (findings) is the same list, so what the agent is told and what is checked cannot drift apart.
+BANNED_WORDS = (
+    "odds",
+    "bets",
+    "betting",
+    "picks",
+    "signals",
+    "edge",
+    "tips",
+    "win",
+    "wins",
+    "won",
+    "winning",
+    "forecast",
+    "forecasts",
+    "arbitrage",
+    "euro",
+    "LLM",
+    "AI-powered",
+)
+
+RULES_PROMPT = (
+    "Writing rules for your answer. Use plain, short sentences. Use no em dashes and no en dashes: use commas "
+    'or periods. Write skewtape in lowercase. Never say how many venues there are, and do not write "both '
+    'venues": say "each venue". Use no emoji and no markdown. Never use these words: '
+    + ", ".join(BANNED_WORDS)
+    + "."
+)
+
+BANNED = re.compile(
+    r"\b(?:odds?|bets?|betting|bettors?|picks?|picked|picking|signals?|edges?|tips?|win|wins|won|winning|winners?"
+    r"|forecasts?|forecasted|forecasting|arbitrage|euros?|llms?|ai-powered|opportunit(?:y|ies))\b",
+    re.IGNORECASE,
+)
+DASH = re.compile(r"\s*[\u2014\u2013\u00b7]\s*")  # em dash, en dash and the middot, which the rules ban too
+EMOJI = re.compile("[\U0001f000-\U0001faff\u2600-\u27bf\u2b50\ufe0f\u200d]")
+BRAND = re.compile(r"\bskewtape\b", re.IGNORECASE)
+VENUE_COUNT = re.compile(
+    r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|many|multiple|both)"
+    r"\s+(?:[\w-]+\s+)?venues\b",
+    re.IGNORECASE,
+)
+
+
+# writing rules: end
+
+
+def findings(text: str) -> list[str]:
+    """What in text breaks the writing rules: a dash, an emoji, a brand name not in lowercase, a count of
+    venues or a banned word. Each is named once. The names are for the agent's rewrite, never printed."""
+    found = {"a dash" for _ in DASH.finditer(text)}
+    found |= {"an emoji" for _ in EMOJI.finditer(text)}
+    found |= {f"{m.group(0)} (write skewtape)" for m in BRAND.finditer(text) if m.group(0) != "skewtape"}
+    found |= {m.group(0).lower() for m in VENUE_COUNT.finditer(text)}
+    found |= {m.group(0).lower() for m in BANNED.finditer(text)}
+    return sorted(found)
+
+
+def tidy(text: str) -> str:
+    """text with what breaks the writing rules taken out: a dash becomes a comma, an emoji goes, the brand is
+    lowercase and a count of venues or a banned word becomes ... . What the tools print is cleaned this way, so the
+    recording holds none of it."""
+    text = DASH.sub(", ", text)
+    text = EMOJI.sub("", text)
+    text = BRAND.sub("skewtape", text)
+    text = VENUE_COUNT.sub("...", text)
+    return BANNED.sub("...", text)
+
 
 KEY_PATTERN = re.compile(r"KEY|TOKEN|SECRET|PASSWORD", re.IGNORECASE)
 
@@ -66,22 +138,24 @@ class Printer:
         return text if len(text) <= room else text[: max(room - 3, 0)] + "..."
 
     def line(self, text: str, style: str = "") -> None:
-        text = self.clean(text)
+        text = tidy(self.clean(text))
         if self.colour and style:
             text = f"\x1b[{style}m{text}\x1b[0m"
         print(text, file=self.out, flush=True)
 
     def call(self, name: str, args: Mapping[str, Any]) -> None:
         shown = ", ".join(
-            f"{k}={json.dumps(v, separators=(',', ':'))}" for k, v in args.items() if v is not None
+            f"{k}={json.dumps(v, separators=(',', ':'), ensure_ascii=False)}"
+            for k, v in args.items()
+            if v is not None
         )
-        self.line(self.cut(f"> {name}({shown})", self.width - 1), "1;36")
+        self.line(self.cut(tidy(f"> {name}({shown})"), self.width - 1), "1;36")
 
     def result(self, text: str) -> None:
-        self.line("  " + self.cut(brief(self.clean(text)), self.width - 3), "2")
+        self.line("  " + self.cut(tidy(brief(self.clean(text))), self.width - 3), "2")
 
     def answer(self, text: str) -> None:
-        self.line("Agent: " + " ".join(text.split()), "1;32")
+        self.line("Agent: " + " ".join(tidy(text).split()), "1;32")
 
 
 def label(item: Any) -> str:
@@ -120,7 +194,7 @@ def brief(text: str) -> str:
         return f"{len(data['messages'])} message(s) from the feed: {kinds}"
     if isinstance(data, dict) and data.get("event_id"):
         return f"{data['event_id']}, resolves {data.get('resolves_at') or 'at a time not given'}"
-    return json.dumps(data, separators=(",", ":"))
+    return json.dumps(data, separators=(",", ":"), ensure_ascii=False)
 
 
 def text_of(content: Any) -> str:
@@ -153,10 +227,23 @@ def run(agent: Any, question: str, printer: Printer, steps: int) -> str | None:
     return final
 
 
+def polish(answer: str, model: Any, tries: int = 2) -> str:
+    """The answer, made to follow the writing rules: if it breaks one, the model rewrites it (at most tries times),
+    told what broke. What still breaks the rules after that is taken out when the answer is printed."""
+    for _ in range(tries):
+        found = findings(answer)
+        if not found:
+            break
+        ask = f"Rewrite this answer so it breaks none of the rules. Keep every fact and number. Problems: {', '.join(found)}.\n\n{answer}"
+        reply = model.invoke([("system", RULES_PROMPT), ("user", ask)])
+        answer = text_of(reply.content) or answer
+    return answer
+
+
 def build_agent(model: Any, toolkit: Any, hint: str = "") -> Any:
     from langchain.agents import create_agent
 
-    prompt = SYSTEM_PROMPT + (f"\n{hint}" if hint else "")
+    prompt = SYSTEM_PROMPT + "\n\n" + RULES_PROMPT + (f"\n{hint}" if hint else "")
     return create_agent(model=model, tools=toolkit.get_tools(), system_prompt=prompt)
 
 
@@ -199,6 +286,8 @@ def main(
     if not final:
         printer.line("error: the agent gave no answer")
         return 1
+    with contextlib.suppress(Exception):  # a failed rewrite leaves the answer as it was; printing cleans it
+        final = polish(final, model)
     printer.answer(final)
     return 0
 
