@@ -94,6 +94,15 @@ class Timeline:
         return round(raw - self.skipped, 6)
 
 
+def stop(pid: int) -> None:
+    """End the command's whole group. A group that has already ended is not an error: macOS answers EPERM for
+    one whose leader has gone, Linux ESRCH."""
+    try:
+        os.killpg(pid, KILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 def header(width: int, height: int, title: str) -> dict[str, object]:
     return {"version": 2, "width": width, "height": height, "timestamp": int(time.time()), "title": title}
 
@@ -152,7 +161,7 @@ def record(
         try:
             while True:
                 if timeout is not None and time.monotonic() - started > timeout and not killed:
-                    os.killpg(proc.pid, KILL)
+                    stop(proc.pid)
                     killed = True
                 ready, _, _ = select.select([master], [], [], 0.1)
                 if not ready:
@@ -169,7 +178,7 @@ def record(
         finally:
             os.close(master)
             if proc.poll() is None:  # stopped from here (Ctrl-C): the command does not outlive the recording
-                os.killpg(proc.pid, KILL)
+                stop(proc.pid)
             status = proc.wait()
         tail = redactor.feed(decoder.decode(b"", final=True)) + redactor.flush()
         write(timeline.at(time.monotonic() - started), tail)

@@ -77,7 +77,7 @@ def scripted(*messages: AIMessage) -> ScriptedModel:
 def the_script(answer: str = "Kalshi's yes ask is 0.43 and Polymarket's is 0.45; it resolves 3 Nov 2026."):
     return scripted(
         call("skewtape_search_markets", {"venue": "kalshi", "q": "rain", "status": ["open"]}, 1),
-        call("skewtape_matched_events", {"venue": "kalshi", "resolution_equal": True, "limit": 100}, 2),
+        call("skewtape_matched_events", {"venue": "kalshi", "limit": 100}, 2),
         call(
             "skewtape_watch_feed",
             {"topics": ["event_spread"], "events": [EVENT], "max_messages": 1, "seconds": 8},
@@ -114,7 +114,7 @@ def test_it_prints_each_tool_call_a_short_result_and_the_answer_last():
     assert lines == [
         '> skewtape_search_markets(venue="kalshi", q="rain", status=["open"])',
         lines[1],
-        '> skewtape_matched_events(venue="kalshi", resolution_equal=true, limit=100)',
+        '> skewtape_matched_events(venue="kalshi", limit=100)',
         f"  1 row: {EVENT}",
         f'> skewtape_watch_feed(topics=["event_spread"], events=["{EVENT}"], max_messages=1, seconds=8)',
         f"  1 message(s) from the feed: event_spread {EVENT}",
@@ -197,6 +197,16 @@ def test_the_question_may_be_given_without_quotes_and_a_hint_goes_to_the_instruc
     finally:
         demo.build_agent = real
     assert seen["hint"] == f"The event is {EVENT}."
+
+
+def test_the_agent_lists_the_events_without_a_resolution_filter_and_says_when_the_rules_differ():
+    prompt = " ".join(demo.SYSTEM_PROMPT.split())
+    assert "set no other filter" in prompt, "an event whose rules differ is listed too"
+    assert "resolution_equal true" not in prompt
+    assert (
+        "If resolution_equal is false, say in your answer that the two markets resolve differently" in prompt
+    )
+    assert "question_canonical" in prompt and "order desc" in prompt
 
 
 def test_the_instructions_name_real_tools_and_the_default_model_is_sonnet():

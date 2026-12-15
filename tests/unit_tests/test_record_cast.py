@@ -88,6 +88,24 @@ def test_stopping_the_recording_does_not_leave_the_command_running(tmp_path):
     assert marker.exists() and out.exists(), "the command ran, and the file holds what came before the stop"
 
 
+@pytest.mark.parametrize("error", [ProcessLookupError, PermissionError])
+def test_a_group_that_has_already_ended_is_not_an_error(tmp_path, monkeypatch, error):
+    real = record_cast.os.killpg
+    calls = []
+
+    def killpg(pid, sig):
+        calls.append(pid)
+        real(pid, sig)  # the command is ended, and then the system says what it says for a group that is gone
+        raise error("gone")
+
+    monkeypatch.setattr(record_cast.os, "killpg", killpg)
+    status, _, frames, _ = record(
+        tmp_path, "import time; print('x', flush=True); time.sleep(30)", timeout=0.5
+    )
+    assert status == 124 and calls and "x" in "".join(f[2] for f in frames)
+    record_cast.stop(2**22)  # no such group: not an error either
+
+
 def test_the_exit_status_is_the_commands_and_the_file_is_still_written(tmp_path):
     status, _, frames, _ = record(tmp_path, "print('bye'); raise SystemExit(3)")
     assert status == 3 and "bye" in "".join(f[2] for f in frames)

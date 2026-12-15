@@ -30,13 +30,16 @@ SYSTEM_PROMPT = """You answer questions about prediction markets with skewtape's
 final answer is two sentences of plain text, with no markdown and no lists.
 
 To compare one question across venues:
-1. Find the market with skewtape_search_markets (set venue and q; status open).
-2. Find its matched event with skewtape_matched_events (venue of that market, resolution_equal true, limit 100). \
-Each event lists its member markets: look for the market id among an event's members.
-3. Read the event's live spread with skewtape_watch_feed: topics ["event_spread"], events [the event id], \
+1. Find the matched event with skewtape_matched_events: set venue to kalshi and limit to 100, and set no other \
+filter, so that events whose rules differ are listed too. Each event has a question_canonical and its member \
+markets: take the event about the question. If it is not in the list, list again with order desc, or search the \
+market with skewtape_search_markets using one short keyword such as Fed (venue kalshi, status open) and look for \
+its market id among the members.
+2. Read the event's live spread with skewtape_watch_feed: topics ["event_spread"], events [the event id], \
 max_messages 1, seconds 8. Each member's quotes hold the best ask for each outcome.
-4. Read when the event resolves with skewtape_get_matched_event (resolves_at).
-Quote each price as the tool gives it, in dollars, with its venue's name. Never guess a price."""
+3. Read when the event resolves with skewtape_get_matched_event (resolves_at), and look at its resolution_equal.
+Quote each price as the tool gives it, in dollars, with its venue's name. If resolution_equal is false, say in \
+your answer that the two markets resolve differently. Never guess a price."""
 
 # writing rules: begin. The one place in this file that names the banned words.
 # The words the site's writing rules ban, and the rules themselves, as the agent is told them. The check below
