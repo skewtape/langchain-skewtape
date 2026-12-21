@@ -21,7 +21,7 @@ LIMIT = Field(
     le=MAX_LIMIT,
     description=f"Rows to return, 1 to {MAX_LIMIT} (default {DEFAULT_LIMIT}).",
 )
-VENUE = Field(default=None, description="A venue id, as skewtape_venues lists them (for example kalshi).")
+VENUE = Field(default=None, description="A venue id, as skewtape_venues lists them (for example polymarket).")
 ORDER = Field(default=None, description="asc (the default) or desc.")
 MAX_BACKTEST_TRADES = 50
 

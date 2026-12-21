@@ -52,7 +52,7 @@ from langchain_skewtape import SkewtapeToolkit
 
 agent = create_agent(model="anthropic:claude-sonnet-5-5", tools=SkewtapeToolkit().get_tools())
 result = agent.invoke(
-    {"messages": [{"role": "user", "content": "Which matched events on Kalshi resolve alike?"}]}
+    {"messages": [{"role": "user", "content": "Which matched events on Polymarket resolve alike?"}]}
 )
 print(result["messages"][-1].content)
 ```
@@ -199,7 +199,7 @@ To keep the stream yourself, `stream_feed` gives the SDK's own: it reconnects by
 ```python
 from langchain_skewtape import stream_feed
 
-with stream_feed(["trades"], venues=["kalshi"]) as stream:
+with stream_feed(["trades"], venues=["polymarket"]) as stream:
     for message in stream:
         print(message["kind"], message.get("seq"))
 ```
