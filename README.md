@@ -231,15 +231,15 @@ The server's tools are `search_docs` and `read_doc` (free) and `get_markets`, `g
 
 When two venues list the same event and their markets resolve alike, a Yes on one and a No on the other pay one dollar together. `skewtape_backtest_across_venues` measures how far those two prices stray from one dollar, hour by hour, before and after each venue's taker fee.
 
-On the sample of 7 Dec 2026: 61 links across venues, 844 hours, and a median gap of 1.00¢ before fees and 0.75¢ after.
+On the sample of 22 Dec 2026: 23 links across venues, 256 hours, and a median gap of 1.10¢ before fees and 0.77¢ after.
 
 It reads one static, dated sample of one past week. No key, no account, no live prices.
 
 ```text
-skewtape sample 2026-12-07 (static, dated): 2026-11-30 to 2026-12-07
-matched events read: 261; resolving alike: 238
-links resolving alike with common hours: 61; hours: 844 (605 with a carried price)
-across 59 links with every fee known: median gap 0.0100 before fees, 0.0075 after (2 links with a fee unknown, left out)
+skewtape sample 2026-12-22 (static, dated): 2026-12-15 to 2026-12-22
+matched events read: 292; resolving alike: 282
+links resolving alike with common hours: 23; hours: 256 (225 with a carried price)
+across 22 links with every fee known: median gap 0.0110 before fees, 0.0077 after (1 links with a fee unknown, left out)
 ```
 
 The tool needs no model key to run:
@@ -249,7 +249,7 @@ pip install langchain-skewtape
 python -c "from langchain_skewtape import SkewtapeBacktestTool; print(SkewtapeBacktestTool().invoke({}))"
 ```
 
-The first call downloads the sample (8 MB) once, checks its sha256 and each file's checksum, and reads it. The second call reads the saved copy, kept in `~/.cache/langchain-skewtape` (under `$XDG_CACHE_HOME` when that is set), after checking that it is still the one its zip held.
+The first call downloads the sample (2.5 MB) once, checks its sha256 and each file's checksum, and reads it. The second call reads the saved copy, kept in `~/.cache/langchain-skewtape` (under `$XDG_CACHE_HOME` when that is set), after checking that it is still the one its zip held.
 
 To read a sample you unzipped yourself, of any date, download it and point the tool at the folder. This one is the newest sample, which needs no key:
 
@@ -277,8 +277,8 @@ It is notebook 01 of the skewtape sample, as a function. The code is `src/langch
 - **Your plan decides** what the data tools read; the free sample backtest needs none. Live data is billed by plan: see [skewtape.com](https://skewtape.com).
 - **Bounded calls.** A list returns 100 rows at most, the feed listens 60 seconds at most, and a backtest takes 50 trades at most.
 - **The quote reads order books now,** from your machine, so it changes from one call to the next. It places nothing.
-- **The sample is one week.** Seven days and about 260 matched events, hourly candles, fees from the schedule rather than each fill: too short to draw a rule about the market from.
-- **The sample's date is pinned.** The code pins the sample of 2026-12-07 and its sha256, and that sample is kept for good. Other dates stay unless withdrawn: when one is gone, `fetch_sample` says so, and `newest_sample_date()` tells you the newest. Pass a date and its sha256 to use another.
+- **The sample is one week.** Seven days and about 290 matched events, hourly candles, fees from the schedule rather than each fill: too short to draw a rule about the market from.
+- **The sample's date is pinned.** The code pins the sample of 2026-12-22 and its sha256, and that sample is kept for good. Other dates stay unless withdrawn: when one is gone, `fetch_sample` says so, and `newest_sample_date()` tells you the newest. Pass a date and its sha256 to use another.
 - **Licence of the data.** The code is MIT. The data keeps its own licence: the sample's is personal and research use, and ships in the zip as `LICENSE.md`, with `ATTRIBUTION.md`.
 
 ## Tests
@@ -289,7 +289,7 @@ pytest                 # unit tests, no network: every tool on a fake transport
 pytest -m network      # the pinned sample, and the live API when SKEWTAPE_API_KEY is set
 ```
 
-The network tests read the pinned sample once (8 MB) from `api.skewtape.com/sample/{date}`, and need no key. The live API tests run only with `SKEWTAPE_API_KEY` set, and `scripts/record_answers.py` records the answers this README shows, with a date. CI runs the network tests on every push to main and every pull request.
+The network tests read the pinned sample once (2.5 MB) from `api.skewtape.com/sample/{date}`, and need no key. The live API tests run only with `SKEWTAPE_API_KEY` set, and `scripts/record_answers.py` records the answers this README shows, with a date. CI runs the network tests on every push to main and every pull request.
 
 ## About
 

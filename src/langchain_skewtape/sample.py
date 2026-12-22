@@ -20,8 +20,8 @@ from pathlib import Path
 import httpx
 from skewtape import ChecksumError, SkewtapeError, download_file, verify_checksums
 
-PINNED_DATE = "2026-12-07"
-PINNED_SHA256 = "e495bcf95f226dfdaec974f2f17188a60bbd9cd7faff1d03763f7e309eaf3a24"
+PINNED_DATE = "2026-12-22"
+PINNED_SHA256 = "c831fab8dc341c2c9ae32061a0e96d58170c5b2a44a66fd7379e1b1835922f09"
 
 # SKEWTAPE_SAMPLE_URL replaces the address, for a mirror or a test server; {date} is the sample's date.
 SAMPLE_URL = os.environ.get("SKEWTAPE_SAMPLE_URL", "https://api.skewtape.com/sample/{date}")

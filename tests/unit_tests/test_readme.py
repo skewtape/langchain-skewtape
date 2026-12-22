@@ -15,7 +15,7 @@ def result_block() -> list[str]:
 def test_the_result_block_has_the_four_report_lines():
     lines = result_block()
     assert len(lines) == 4
-    assert lines[0].startswith("skewtape sample 2026-12-07 (static, dated): ")
+    assert lines[0].startswith("skewtape sample 2026-12-22 (static, dated): ")
     assert lines[1].startswith("matched events read: ")
     assert lines[2].startswith("links resolving alike with common hours: ")
     assert lines[3].startswith("across ")
@@ -26,7 +26,7 @@ def test_the_sentence_in_cents_matches_the_block():
     links, hours = re.search(r"common hours: (\d+); hours: (\d+)", lines[2]).groups()
     before, after = re.search(r"median gap ([\d.]+) before fees, ([\d.]+) after", lines[3]).groups()
     sentence = re.search(
-        r"On the sample of 7 Dec 2026: (\d+) links across venues, (\d+) hours, and a median gap of ([\d.]+)¢ before fees and ([\d.]+)¢ after",
+        r"On the sample of 22 Dec 2026: (\d+) links across venues, (\d+) hours, and a median gap of ([\d.]+)¢ before fees and ([\d.]+)¢ after",
         README,
     )
     assert sentence, "the README's sentence in cents is missing or reworded"
