@@ -36,7 +36,7 @@ def stream_feed(
 ) -> Stream:
     """The SDK's live stream itself, for a developer's own loop; close() it when done.
 
-    with stream_feed(["trades"], venues=["kalshi"]) as stream:
+    with stream_feed(["trades"], venues=["polymarket"]) as stream:
         for message in stream:
             ...
     """

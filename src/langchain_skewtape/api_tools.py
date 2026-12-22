@@ -21,7 +21,7 @@ LIMIT = Field(
     le=MAX_LIMIT,
     description=f"Rows to return, 1 to {MAX_LIMIT} (default {DEFAULT_LIMIT}).",
 )
-VENUE = Field(default=None, description="A venue id, as skewtape_venues lists them (for example kalshi).")
+VENUE = Field(default=None, description="A venue id, as skewtape_venues lists them (for example polymarket).")
 ORDER = Field(default=None, description="asc (the default) or desc.")
 MAX_BACKTEST_TRADES = 50
 
@@ -277,7 +277,12 @@ class SkewtapeFeesTool(SkewtapeApiTool):
 
 class QuoteInput(BaseModel):
     event_id: str = Field(description="The matched event to quote.")
-    outcome: Literal["yes", "no"] = Field(description="The outcome to buy or sell.")
+    outcome: str = Field(
+        description=(
+            "The outcome to buy or sell, by the event's own name for it: its first active member's outcome labels, "
+            "such as Yes and No or the two teams. An unknown name answers with the event's names."
+        )
+    )
     side: Literal["buy", "sell"] = Field(description="buy or sell.")
     size: float | str = Field(description="Contracts, up to six decimals.")
     allow_rule_mismatch: bool = Field(default=False, description="Quote even when the members' rules differ.")
@@ -290,7 +295,8 @@ class SkewtapeQuoteTool(SkewtapeApiTool):
     description: str = (
         "Quote a size on a matched event across its venues, fees included: the cheapest venue or split, every "
         "venue alone and the warnings. Reads the venues' order books now; it places nothing. Amounts are in "
-        "micro-units (millionths)."
+        "micro-units (millionths). Outcomes are named by the event's first active member, as its venue labels "
+        "them; skewtape_get_matched_event shows each member's outcomes."
     )
     args_schema: type[BaseModel] = QuoteInput
 

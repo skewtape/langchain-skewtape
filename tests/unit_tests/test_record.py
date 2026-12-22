@@ -43,16 +43,19 @@ def test_the_block_is_dated_and_holds_each_call():
     assert answers["skewtape_watch_feed"]["kinds"] == ["trade", "trade"]
 
 
-def test_a_market_row_that_is_not_kalshi_loses_its_text():
+def test_a_market_row_of_any_venue_loses_its_text():
     block, calls = recorded(FakeApi())
-    markets = {name: answer for name, _, answer in calls}["skewtape_search_markets"]
-    by_venue = {m["venue"]: m for m in markets["items"]}
-    assert by_venue["kalshi"]["question"] == "Will it rain in Testville on 3 Nov 2026?"
-    assert "question" not in by_venue["polymarket"]
-    assert "Example City" not in block
+    call = next(c for c in calls if c[0] == "skewtape_search_markets")
+    assert call[1] == {"venue": "polymarket", "status": ["open"], "limit": 2}, "a venue every surface serves"
+    items = call[2]["items"]
+    assert {m["venue"] for m in items} == {"kalshi", "polymarket"}, (
+        "the fake answers both: neither keeps its text"
+    )
+    assert all("question" not in m for m in items)
+    assert "Example City" not in block and "Testville" not in block
 
 
-def test_a_candle_row_that_is_not_kalshi_keeps_its_numbers():
+def test_a_candle_row_keeps_its_numbers():
     block, calls = recorded(FakeApi())
     candle = {name: answer for name, _, answer in calls}["skewtape_candles"]["items"][0]
     assert candle["venue"] == "polymarket"
@@ -62,7 +65,7 @@ def test_a_candle_row_that_is_not_kalshi_keeps_its_numbers():
     assert '"volume": 1840.5' in block, "the numbers reach the README's block"
 
 
-def test_a_row_that_is_not_kalshi_keeps_only_a_whitelist_of_non_text_fields():
+def test_a_row_of_any_venue_keeps_only_a_whitelist_of_non_text_fields():
     row = {
         "venue": "polymarket",
         "market_id": "m1",
@@ -82,14 +85,14 @@ def test_a_row_that_is_not_kalshi_keeps_only_a_whitelist_of_non_text_fields():
     kept = record_answers._kept(row, tuple(row))
     assert kept == {k: row[k] for k in record_answers.NON_TEXT_FIELDS if k in row}
     assert set(kept) == {"venue", "market_id", "res", "ts", "open", "high", "low", "close", "volume"}
-    # Kalshi's own text is shown, as asked for.
+    # A Kalshi row too: no venue's text is shown.
     kalshi = {"venue": "kalshi", "market_id": "m2", "question": "Q"}
-    assert record_answers._kept(kalshi, ("venue", "question")) == {"venue": "kalshi", "question": "Q"}
+    assert record_answers._kept(kalshi, ("venue", "question")) == {"venue": "kalshi"}
 
 
-def test_the_block_says_a_polymarket_row_keeps_ids_and_numbers_never_text():
+def test_the_block_says_every_row_keeps_ids_and_numbers_never_text():
     block, _ = recorded(FakeApi())
-    assert "a Polymarket row keeps its ids and numbers, never its text" in block
+    assert "every row keeps its ids and numbers, never its text" in block
 
 
 def test_an_error_is_kept_as_it_came():
@@ -126,31 +129,20 @@ def test_write_refuses_a_readme_without_its_markers_once_each():
             record_answers.write(readme, block)
 
 
-def kalshi_market(question: str, market_id: str) -> dict:
-    market = next(m for m in body("markets")["data"] if m["venue"] == "kalshi")
+def polymarket_market(question: str, market_id: str) -> dict:
+    market = next(m for m in body("markets")["data"] if m["venue"] == "polymarket")
     return {**market, "question": question, "market_id": market_id}
 
 
-def test_a_question_that_breaks_the_copy_rules_is_not_shown():
+def test_no_question_is_shown_whatever_it_says():
     markets = [
-        kalshi_market("Will the Testville team win the cup?", "KXTEST-CUP"),
-        kalshi_market("Will it rain in Testville on 3 Nov 2026?", "KXTEST-RAIN"),
-        kalshi_market("Will it snow in Testville on 4 Nov 2026?", "KXTEST-SNOW"),
+        polymarket_market("Will the Example City team win the cup?", "0xcup"),
+        polymarket_market("Best odds \u2014 today", "0xodds"),
+        polymarket_market("Will it snow in Example City on 4 Nov 2026?", "0xsnow"),
     ]
     block, calls = recorded(FakeApi(markets=markets), with_quote=False)
     shown = {name: answer for name, _, answer in calls}["skewtape_search_markets"]["items"]
-    assert [m["market_id"] for m in shown] == ["KXTEST-RAIN", "KXTEST-SNOW"]
-    assert record_answers.copy_problems(block) == []
-
-
-def test_when_every_question_breaks_them_the_markets_are_shown_by_id():
-    markets = [
-        kalshi_market("Who will win?", "KXTEST-A"),
-        kalshi_market("Best odds \u2014 today", "KXTEST-B"),
-    ]
-    block, calls = recorded(FakeApi(markets=markets), with_quote=False)
-    shown = {name: answer for name, _, answer in calls}["skewtape_search_markets"]["items"]
-    assert [m["market_id"] for m in shown] == ["KXTEST-A", "KXTEST-B"]
+    assert [m["market_id"] for m in shown] == ["0xcup", "0xodds"], "the first two, by their ids"
     assert all("question" not in m for m in shown)
     assert record_answers.copy_problems(block) == []
 

@@ -4,13 +4,12 @@
     SKEWTAPE_API_KEY=... python scripts/record_answers.py --write    # put it in README.md, between its markers
     SKEWTAPE_API_KEY=... python scripts/record_answers.py --quote    # also a quote: reads venue books from here
 
-Made with skewtape (https://skewtape.com). It runs the toolkit once (venues, a market search on Kalshi, one
+Made with skewtape (https://skewtape.com). It runs the toolkit once (venues, a market search on Polymarket, one
 matched event that resolves alike, its daily candles, 5 seconds of the trades feed and, with --quote only, a quote
 of 10 contracts on it, which reads the venues' order books from this machine) and keeps a few fields of each answer,
-so the README shows what the tools answer, recorded once and dated: never a live price. A Polymarket row keeps
-its ids and numbers, never its text (no Polymarket market text goes in a commit). An error answer is kept as it
-came. A Kalshi question that breaks skewtape's copy rules is not shown, and --write refuses a block that breaks
-them.
+so the README shows what the tools answer, recorded once and dated: never a live price. Every row keeps its ids,
+status, times and numbers, never its text: no market text of any venue goes in a commit. An error answer is kept
+as it came, and --write refuses a block that breaks skewtape's copy rules.
 """
 
 from __future__ import annotations
@@ -51,14 +50,17 @@ def check(block: str) -> None:
         )
 
 
-# What a row of any venue but Kalshi keeps: ids, the status and numbers, never text. A whitelist, so a text
-# field the API adds later cannot slip in.
+# What a row of any venue keeps: ids, the status, times and numbers, never text. A whitelist, so a text field
+# the API adds later cannot slip in.
 NON_TEXT_FIELDS = (
     "venue",
     "market_id",
     "event_id",
     "token_id",
     "status",
+    "resolution_equal",
+    "confidence",
+    "close_at",
     "res",
     "ts",
     "open",
@@ -70,11 +72,7 @@ NON_TEXT_FIELDS = (
 
 
 def _kept(row: dict[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:
-    kept = {f: row[f] for f in fields if f in row}
-    if row.get("venue") not in (None, "kalshi"):
-        # Only Kalshi's own text is shown; any other venue's row keeps its ids and numbers.
-        kept = {f: v for f, v in kept.items() if f in NON_TEXT_FIELDS}
-    return kept
+    return {f: row[f] for f in fields if f in row and f in NON_TEXT_FIELDS}
 
 
 def _list(answer: str, fields: tuple[str, ...], rows: int) -> Any:
@@ -111,22 +109,10 @@ def record(
             },
         )
     )
-    # Ten markets are read, and the first two whose question passes the copy rules are shown; when none
-    # does, two are shown by their ids alone.
-    args = {"venue": "kalshi", "status": ["open"], "limit": 10}
+    args = {"venue": "polymarket", "status": ["open"], "limit": 2}
     markets = run("skewtape_search_markets", args)
-    if not markets.startswith("error"):
-        found = json.loads(markets)
-        rows = found["items"]
-        clean = [r for r in rows if not copy_problems(str(r.get("question", "")))]
-        shown = clean[:2] or [{k: v for k, v in r.items() if k != "question"} for r in rows[:2]]
-        markets = json.dumps({**found, "items": shown})
     calls.append(
-        (
-            "skewtape_search_markets",
-            args,
-            _list(markets, ("venue", "market_id", "question", "status", "close_at"), 2),
-        )
+        ("skewtape_search_markets", args, _list(markets, ("venue", "market_id", "status", "close_at"), 2))
     )
     args = {"resolution_equal": True, "limit": 1}
     events = run("skewtape_matched_events", args)
@@ -183,7 +169,7 @@ def record(
         START,
         (
             f"Recorded on {now:%d %b %Y} at {now:%H:%M} UTC with langchain-skewtape {version} and skewtape {sdk}, "
-            "on skewtape's live API (fields cut to fit; a Polymarket row keeps its ids and numbers, never its text). "
+            "on skewtape's live API (fields cut to fit; every row keeps its ids and numbers, never its text). "
             "Static: a new run "
             "gives new answers."
         ),

@@ -63,11 +63,16 @@ class FakeApi:
     """The API on a mock transport: each path answers its fixture, or every request the error set."""
 
     def __init__(
-        self, error: str | None = None, repeat: int = 1, markets: list[dict[str, Any]] | None = None
+        self,
+        error: str | None = None,
+        repeat: int = 1,
+        markets: list[dict[str, Any]] | None = None,
+        quote: dict[str, Any] | None = None,
     ):
         self.error = error
         self.repeat = repeat  # each list's rows repeated, to have more rows than a limit
         self.markets = markets  # the markets the list answers, in place of the fixture's
+        self.quote = quote  # the quote context answered, in place of the fixture's
         self.requests: list[httpx.Request] = []
 
     def _list(self, name: str) -> dict[str, Any]:
@@ -102,7 +107,7 @@ class FakeApi:
         if path.startswith("/v1/matched_events/"):
             return httpx.Response(200, json=body("matched_event"))
         if path.startswith("/v1/quote-context/"):
-            return httpx.Response(200, json=body("quote_context"))
+            return httpx.Response(200, json=self.quote or body("quote_context"))
         if path.startswith("/v1/downloads/") and request.method == "POST":
             # The API knows a bundle by its id, not by its name.
             if path.split("/")[3] not in {b["id"] for b in BUNDLES["bundles"]}:
