@@ -57,7 +57,7 @@ def test_report_lines(sample_dir):
         "skewtape sample 2026-01-02 (static, dated): 2026-01-01 to 2026-01-02",
         "matched events read: 3; resolving alike: 2",
         "links resolving alike with common hours: 2; hours: 18 (12 with a carried price)",
-        "across 1 links with every fee known: median gap 0.0500 before fees, 0.0208 after (1 links with a fee unknown, left out)",
+        "across 1 link with every fee known: median gap 0.0500 before fees, 0.0208 after (1 link with a fee unknown, left out)",
     ]
 
 

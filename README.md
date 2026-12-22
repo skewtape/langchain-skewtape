@@ -239,7 +239,7 @@ It reads one static, dated sample of one past week. No key, no account, no live 
 skewtape sample 2026-12-22 (static, dated): 2026-12-15 to 2026-12-22
 matched events read: 292; resolving alike: 282
 links resolving alike with common hours: 23; hours: 256 (225 with a carried price)
-across 22 links with every fee known: median gap 0.0110 before fees, 0.0077 after (1 links with a fee unknown, left out)
+across 22 links with every fee known: median gap 0.0110 before fees, 0.0077 after (1 link with a fee unknown, left out)
 ```
 
 The tool needs no model key to run:
