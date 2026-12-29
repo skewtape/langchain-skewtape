@@ -357,6 +357,10 @@ def run_backtest(sample: dict, carry_hours: int = DEFAULT_CARRY_HOURS) -> Backte
     )
 
 
+def _count_links(n: int) -> str:
+    return f"{n} link" if n == 1 else f"{n} links"
+
+
 def format_report(result: BacktestResult) -> str:
     """The result as the lines the tool and the example print."""
     lines = [
@@ -371,8 +375,8 @@ def format_report(result: BacktestResult) -> str:
         lines.append("no link has every fee known in this sample")
     else:
         lines.append(
-            f"across {result.links_every_fee_known} links with every fee known: median gap {result.median_gap:.4f} "
+            f"across {_count_links(result.links_every_fee_known)} with every fee known: median gap {result.median_gap:.4f} "
             f"before fees, {result.median_gap_after_fees:.4f} after "
-            f"({result.links_fee_unknown} links with a fee unknown, left out)"
+            f"({_count_links(result.links_fee_unknown)} with a fee unknown, left out)"
         )
     return "\n".join(lines)
